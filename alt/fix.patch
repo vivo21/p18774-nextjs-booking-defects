@@ -33,7 +33,7 @@ index dfd20fc..da56986 100644
      busy.push([local.minutes, local.minutes + r.duration_min]);
    }
 diff --git a/app/api/venues/[venueId]/bookings/route.ts b/app/api/venues/[venueId]/bookings/route.ts
-index b3118de..cdb3569 100644
+index b3118de..7fb8bf0 100644
 --- a/app/api/venues/[venueId]/bookings/route.ts
 +++ b/app/api/venues/[venueId]/bookings/route.ts
 @@ -1,15 +1,12 @@
@@ -135,7 +135,7 @@ index b3118de..cdb3569 100644
 +    store.insertBookingWithUniqueKey(row);
 +    store.recordEvent("booking_created", row);
 +  } catch (e) {
-+    // 并发窗口：另一请求已在唯一索引占位，这里按重放返回。
++    // 并发窗口：另一请求已抢先写入唯一索引，这里按重放返回。
 +    const existing = (e as Error & { existing?: number }).existing;
 +    if (existing === undefined) throw e;
 +    return replay(tenant, existing);
