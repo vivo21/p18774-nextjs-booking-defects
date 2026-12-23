@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { GET as listGET, POST as createPOST } from "../app/api/venues/[venueId]/bookings/route";
-import { resetStore, listReq, createReq, idsOfList, jsonOf } from "./helpers";
+import { POST as cancelPOST } from "../app/api/bookings/[bookingId]/cancel/route";
+import { resetStore, listReq, createReq, cancelReq, idsOfList, jsonOf } from "./helpers";
 
 beforeEach(resetStore);
 
@@ -32,6 +33,17 @@ describe("缺陷 D3：列表缓存必须按租户隔离、写入即失效", () =
     const ids = await idsOfList(res);
     expect(ids).toContain(newId);
     expect(ids).toContain(90012);
+  });
+
+  it("k4 取消预约后列表必须看不到它（取消路径同样即时失效）", async () => {
+    const heated = await listGET(listReq("v_loft", "t_acme", "2026-02-25"), venue("v_loft"));
+    expect(await idsOfList(heated)).toContain(90012);
+    const cancelled = await cancelPOST(cancelReq(90012), {
+      params: Promise.resolve({ bookingId: "90012" }),
+    });
+    expect(cancelled.status).toBe(200);
+    const res = await listGET(listReq("v_loft", "t_acme", "2026-02-25"), venue("v_loft"));
+    expect(await idsOfList(res)).toEqual([]);
   });
 
   it("k3 不同场地不同日期的列表互不串（缓存 key 区分正确）", async () => {
