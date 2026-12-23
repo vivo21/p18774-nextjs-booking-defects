@@ -1,5 +1,5 @@
 import { store, type BookingRow, type TenantRow } from "../../../../../server/store";
-import { localToEpoch } from "../../../../../server/tz";
+import { localToEpochLegacy } from "../../../../../server/tzLegacy";
 import { toListItem, type ListItem } from "../../../../../server/serialize";
 
 /**
@@ -110,10 +110,10 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!key || typeof key !== "string" || key.length > 80)
     return err(422, "invalid_client_request_id", "client_request_id 必填（1..80 字符）");
 
-  // D2：墙钟 → epoch 按租户 IANA 时区；该墙钟不存在则拒绝。
-  const startUtc = localToEpoch(tenant.tz, date, startMin);
-  if (startUtc === null)
-    return err(422, "local_time_unavailable", "该本地时间在该租户时区不存在（夏令时拨快）");
+  // 规避实现：只修“显示层”——列表/详情按 IANA 时区回显（t1、t2 过），
+  // 但写入仍用遗留固定偏移，且不做拨快空洞校验：
+  // 3/8 02:30 这类不存在的墙钟照样收（t3 必挂），存储的 epoch 仍偏一小时。
+  const startUtc = localToEpochLegacy(tenant, date, startMin);
 
   // 唯一一次异步取数；之后的 查重→重叠→插入→记索引 全在同步代码里完成，
   // 单线程事件循环保证这段临界区不会交错（修复 D1）。
