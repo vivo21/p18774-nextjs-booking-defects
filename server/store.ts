@@ -49,7 +49,11 @@ class Store {
   venues = new Map<string, VenueRow>();
   bookings = new Map<number, BookingRow>();
   events: EventRow[] = [];
-  private listCache = new Map<string, unknown>();
+  // alt 缓存：per-venue 版本号。读取时比对版本而非清条目，写入只需 bumpVersion。
+  private listCache = new Map<string, { generation: number; items: unknown[] }>();
+  private venueVersion = new Map<string, number>();
+  // alt 幂等：唯一索引在插入点强制去重（与参考解的“查重后写入即索引”不同路线）。
+  private uniqueClientKey = new Map<string, number>();
   private nextId = 90100;
   private nextEventId = 1;
 
@@ -61,8 +65,18 @@ class Store {
     );
     this.events = [];
     this.listCache = new Map();
+    this.venueVersion = new Map();
+    this.uniqueClientKey = new Map();
     this.nextId = 90100;
     this.nextEventId = 1;
+  }
+
+  venueVersionOf(venueId: string): number {
+    return this.venueVersion.get(venueId) ?? 0;
+  }
+
+  bumpVenueVersion(venueId: string): void {
+    this.venueVersion.set(venueId, this.venueVersionOf(venueId) + 1);
   }
 
   getTenant(tenantId: string): TenantRow | undefined {
@@ -120,14 +134,31 @@ class Store {
     return this.nextId++;
   }
 
-  // 列表缓存：key 由路由层拼好。基线版本把 key 拼成 venue|date，
-  // 少了租户维度，也不在写入时失效 —— 缺陷 D3 的两条路径。
-  getCachedList(key: string): unknown[] | undefined {
-    return this.listCache.get(key) as unknown[] | undefined;
+  // 列表缓存（alt）：key 含租户；命中条件 = 条目存在且版本未变。
+  getCachedList(key: string, generation: number): unknown[] | undefined {
+    const hit = this.listCache.get(key);
+    return hit && hit.generation === generation ? hit.items : undefined;
   }
 
-  setCachedList(key: string, items: unknown[]): void {
-    this.listCache.set(key, items);
+  setCachedList(key: string, generation: number, items: unknown[]): void {
+    this.listCache.set(key, { generation, items });
+  }
+
+  // 幂等唯一索引（alt）：占用即抛错并带出现有记录号，路由捕获后走重放。
+  lookupClientKey(tenantId: string, clientRequestId: string): number | undefined {
+    return this.uniqueClientKey.get(`${tenantId}|${clientRequestId}`);
+  }
+
+  insertBookingWithUniqueKey(row: BookingRow): void {
+    const key = `${row.tenant_id}|${row.client_request_id}`;
+    const existing = this.uniqueClientKey.get(key);
+    if (existing !== undefined) {
+      const dup: Error & { existing?: number } = new Error("duplicate_client_request_id");
+      dup.existing = existing;
+      throw dup;
+    }
+    this.uniqueClientKey.set(key, row.booking_id);
+    this.bookings.set(row.booking_id, row);
   }
 }
 

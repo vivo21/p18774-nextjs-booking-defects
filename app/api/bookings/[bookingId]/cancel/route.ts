@@ -24,7 +24,7 @@ export async function POST(_req: Request, ctx: Ctx) {
   });
   const updated = store.getBooking(row.booking_id)!;
   store.recordEvent("booking_cancelled", updated);
-  // 缺陷 D3：取消同样不清列表缓存。
+  store.bumpVenueVersion(updated.venue_id); // D3：写入即 bump 版本
   const tenant = store.getTenant(updated.tenant_id)!;
   return Response.json({ booking: toListItem(tenant, updated) });
 }

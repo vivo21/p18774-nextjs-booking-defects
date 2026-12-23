@@ -1,15 +1,12 @@
 import { store, type BookingRow, type TenantRow } from "../../../../../server/store";
-import {
-  epochToLocalLegacy,
-  localToEpochLegacy,
-  fmtMinutes,
-} from "../../../../../server/tzLegacy";
+import { epochToLocalAlt, localToEpochAlt } from "../../../../../server/tzAlt";
+import { fmtMinutes } from "../../../../../server/tzLegacy";
 
 /**
- * 场地预约列表与创建。
- * 缺陷 D1：client_request_id 只入库、不做去重；
- * 缺陷 D2：日期分桶与重叠判断走 legacy 固定偏移；
- * 缺陷 D3：列表缓存 key 缺租户维度、写入不失效。
+ * 参考解之二（alt）：与 solution-ref 不同的实现路线——
+ * D1 靠数据层唯一索引在插入点强制去重（抛错→重放），不做整段串行；
+ * D2 用“偏移探测”换算时区；
+ * D3 缓存用版本号失效，写入只 bump，不清理条目。
  */
 
 interface Ctx {
@@ -33,7 +30,7 @@ export interface ListItem {
 }
 
 export function toListItem(tenant: TenantRow, row: BookingRow): ListItem {
-  const local = epochToLocalLegacy(tenant, row.start_utc);
+  const local = epochToLocalAlt(tenant.tz, row.start_utc);
   const endMinutes = local.minutes + row.duration_min;
   return {
     booking_id: row.booking_id,
@@ -56,6 +53,14 @@ function err(status: number, code: string, message: string) {
   return Response.json({ error: { code, message } }, { status });
 }
 
+function replay(tenant: TenantRow, bookingId: number) {
+  const orig = store.getBooking(bookingId)!;
+  return Response.json(
+    { booking: toListItem(tenant, orig), replayed: true },
+    { status: 200 }
+  );
+}
+
 function parseTenant(req: Request) {
   const tenantId = req.headers.get("x-tenant-id") ?? "";
   return store.getTenant(tenantId);
@@ -71,10 +76,9 @@ export async function GET(req: Request, ctx: Ctx) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
     return err(422, "invalid_date", "date 必须是 YYYY-MM-DD");
 
-  // 缺陷 D3：缓存 key 只有 venue|date，第一个请求的租户过滤结果被缓存后，
-  // 后续任何租户命中同一 key 都直接拿到前一个租户的列表。
-  const cacheKey = `${venueId}|${date}`;
-  const cached = store.getCachedList(cacheKey) as ListItem[] | undefined;
+  const generation = store.venueVersionOf(venueId);
+  const cacheKey = `${tenant.tenant_id}|${venueId}|${date}`;
+  const cached = store.getCachedList(cacheKey, generation) as ListItem[] | undefined;
   if (cached) {
     return Response.json({
       bookings: cached,
@@ -89,7 +93,7 @@ export async function GET(req: Request, ctx: Ctx) {
     .map((r) => toListItem(tenant, r))
     .filter((it) => it.date_local === date)
     .sort((a, b) => a.minutes - b.minutes || a.booking_id - b.booking_id);
-  store.setCachedList(cacheKey, items);
+  store.setCachedList(cacheKey, generation, items);
   return Response.json({
     bookings: items,
     date,
@@ -150,19 +154,21 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!key || typeof key !== "string" || key.length > 80)
     return err(422, "invalid_client_request_id", "client_request_id 必填（1..80 字符）");
 
-  // 缺陷 D2：epoch 用固定偏移换算，夏令时月份整体偏一小时；
-  // 重叠判断按“同一个 date 字符串内的墙钟分钟”比较，跨零点预约查不到。
-  const startUtc = localToEpochLegacy(tenant, date, startMin);
+  const preExisting = store.lookupClientKey(tenant.tenant_id, key);
+  if (preExisting !== undefined) return replay(tenant, preExisting);
+
+  const startUtc = localToEpochAlt(tenant.tz, date, startMin);
+  if (startUtc === null)
+    return err(422, "local_time_unavailable", "该本地时间在该租户时区不存在（夏令时拨快）");
+
   const rows = await store.activeBookingsForVenue(venueId);
+  const endUtc = startUtc + dur * 60000;
   for (const r of rows) {
-    const local = epochToLocalLegacy(tenant, r.start_utc);
-    if (local.date !== date) continue;
-    if (startMin < local.minutes + r.duration_min && local.minutes < startMin + dur) {
+    if (endUtc > r.start_utc && r.start_utc + r.duration_min * 60000 > startUtc) {
       return err(409, "booking_overlap", "该时段与已有预约冲突");
     }
   }
 
-  // 缺陷 D1：client_request_id 只是随记录入库，没有任何去重或串行化。
   const bookingId = store.nextBookingId();
   const row: BookingRow = {
     booking_id: bookingId,
@@ -177,9 +183,16 @@ export async function POST(req: Request, ctx: Ctx) {
     version: 1,
     created_at: Date.now(),
   };
-  store.insertBooking(row);
-  store.recordEvent("booking_created", row);
-  // 缺陷 D3：写入后不清列表缓存。
+  try {
+    store.insertBookingWithUniqueKey(row);
+    store.recordEvent("booking_created", row);
+  } catch (e) {
+    // 并发窗口：另一请求已在唯一索引占位，这里按重放返回。
+    const existing = (e as Error & { existing?: number }).existing;
+    if (existing === undefined) throw e;
+    return replay(tenant, existing);
+  }
+  store.bumpVenueVersion(venueId); // D3：写入即 bump 版本，旧缓存自然失效
 
   return Response.json(
     { booking: toListItem(tenant, row), replayed: false },
