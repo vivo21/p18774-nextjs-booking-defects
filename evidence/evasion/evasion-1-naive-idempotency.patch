@@ -5,7 +5,7 @@ index 9c15d75..f8300b5 100644
 @@ -115,19 +115,20 @@ export async function POST(req: Request, ctx: Ctx) {
    if (startUtc === null)
      return err(422, "local_time_unavailable", "该本地时间在该租户时区不存在（夏令时拨快）");
-
+ 
 -  // 唯一一次异步取数；之后的 查重→重叠→插入→记索引 全在同步代码里完成，
 -  // 单线程事件循环保证这段临界区不会交错（修复 D1）。
 -  const rows = await store.activeBookingsForVenue(venueId);
@@ -24,7 +24,7 @@ index 9c15d75..f8300b5 100644
        { status: 200 }
      );
    }
-
+ 
 +  const rows = await store.activeBookingsForVenue(venueId);
 +
    const endUtc = startUtc + dur * 60000;
