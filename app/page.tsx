@@ -1,4 +1,4 @@
-import BookingPage from "../../web/BookingPage";
+import BookingPage from "../web/BookingPage";
 
 export default function Home() {
   return <BookingPage />;

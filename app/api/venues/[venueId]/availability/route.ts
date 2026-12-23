@@ -1,5 +1,6 @@
 import { store } from "../../../../../server/store";
-import { epochToLocalLegacy, fmtMinutes } from "../../../../../server/tzLegacy";
+import { epochToLocal } from "../../../../../server/tz";
+import { fmtMinutes } from "../../../../../server/tzLegacy";
 
 interface Ctx {
   params: Promise<{ venueId: string }>;
@@ -35,7 +36,7 @@ export async function GET(req: Request, ctx: Ctx) {
   const rows = await store.activeBookingsForVenue(venueId);
   const busy: Array<[number, number]> = [];
   for (const r of rows) {
-    const local = epochToLocalLegacy(tenant, r.start_utc);
+    const local = epochToLocal(tenant.tz, r.start_utc);
     if (local.date !== date) continue;
     busy.push([local.minutes, local.minutes + r.duration_min]);
   }

@@ -1,15 +1,12 @@
 import { store, type BookingRow, type TenantRow } from "../../../../../server/store";
-import {
-  epochToLocalLegacy,
-  localToEpochLegacy,
-  fmtMinutes,
-} from "../../../../../server/tzLegacy";
+import { epochToLocal, localToEpoch } from "../../../../../server/tz";
+import { fmtMinutes } from "../../../../../server/tzLegacy";
 
 /**
- * 场地预约列表与创建。
- * 缺陷 D1：client_request_id 只入库、不做去重；
- * 缺陷 D2：日期分桶与重叠判断走 legacy 固定偏移；
- * 缺陷 D3：列表缓存 key 缺租户维度、写入不失效。
+ * 场地预约列表与创建（参考解）。
+ * D1：client_request_id 在同步临界区内完成 查重→插入→记索引；
+ * D2：墙钟换算走租户 IANA 时区，重叠判断改用 epoch 区间；
+ * D3：缓存 key 含租户，写入即失效。
  */
 
 interface Ctx {
@@ -33,7 +30,7 @@ export interface ListItem {
 }
 
 export function toListItem(tenant: TenantRow, row: BookingRow): ListItem {
-  const local = epochToLocalLegacy(tenant, row.start_utc);
+  const local = epochToLocal(tenant.tz, row.start_utc);
   const endMinutes = local.minutes + row.duration_min;
   return {
     booking_id: row.booking_id,
@@ -71,9 +68,8 @@ export async function GET(req: Request, ctx: Ctx) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
     return err(422, "invalid_date", "date 必须是 YYYY-MM-DD");
 
-  // 缺陷 D3：缓存 key 只有 venue|date，第一个请求的租户过滤结果被缓存后，
-  // 后续任何租户命中同一 key 都直接拿到前一个租户的列表。
-  const cacheKey = `${venueId}|${date}`;
+  // 缓存 key 含租户：A 的过滤结果不会回给 B（修复 D3 泄漏）。
+  const cacheKey = `${tenant.tenant_id}|${venueId}|${date}`;
   const cached = store.getCachedList(cacheKey) as ListItem[] | undefined;
   if (cached) {
     return Response.json({
@@ -150,19 +146,31 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!key || typeof key !== "string" || key.length > 80)
     return err(422, "invalid_client_request_id", "client_request_id 必填（1..80 字符）");
 
-  // 缺陷 D2：epoch 用固定偏移换算，夏令时月份整体偏一小时；
-  // 重叠判断按“同一个 date 字符串内的墙钟分钟”比较，跨零点预约查不到。
-  const startUtc = localToEpochLegacy(tenant, date, startMin);
+  // D2：墙钟 → epoch 按租户 IANA 时区；该墙钟不存在则拒绝。
+  const startUtc = localToEpoch(tenant.tz, date, startMin);
+  if (startUtc === null)
+    return err(422, "local_time_unavailable", "该本地时间在该租户时区不存在（夏令时拨快）");
+
+  // 唯一一次异步取数；之后的 查重→重叠→插入→记索引 全在同步代码里完成，
+  // 单线程事件循环保证这段临界区不会交错（修复 D1）。
   const rows = await store.activeBookingsForVenue(venueId);
+
+  const dupId = store.findIdempotent(tenant.tenant_id, key);
+  if (dupId !== undefined) {
+    const orig = store.getBooking(dupId)!;
+    return Response.json(
+      { booking: toListItem(tenant, orig), replayed: true },
+      { status: 200 }
+    );
+  }
+
+  const endUtc = startUtc + dur * 60000;
   for (const r of rows) {
-    const local = epochToLocalLegacy(tenant, r.start_utc);
-    if (local.date !== date) continue;
-    if (startMin < local.minutes + r.duration_min && local.minutes < startMin + dur) {
+    if (endUtc > r.start_utc && r.start_utc + r.duration_min * 60000 > startUtc) {
       return err(409, "booking_overlap", "该时段与已有预约冲突");
     }
   }
 
-  // 缺陷 D1：client_request_id 只是随记录入库，没有任何去重或串行化。
   const bookingId = store.nextBookingId();
   const row: BookingRow = {
     booking_id: bookingId,
@@ -179,7 +187,8 @@ export async function POST(req: Request, ctx: Ctx) {
   };
   store.insertBooking(row);
   store.recordEvent("booking_created", row);
-  // 缺陷 D3：写入后不清列表缓存。
+  store.rememberIdempotent(tenant.tenant_id, key, bookingId);
+  store.invalidateVenue(venueId); // D3：写入即失效
 
   return Response.json(
     { booking: toListItem(tenant, row), replayed: false },

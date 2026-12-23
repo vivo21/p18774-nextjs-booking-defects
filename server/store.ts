@@ -50,6 +50,7 @@ class Store {
   bookings = new Map<number, BookingRow>();
   events: EventRow[] = [];
   private listCache = new Map<string, unknown>();
+  private idempotency = new Map<string, number>();
   private nextId = 90100;
   private nextEventId = 1;
 
@@ -61,6 +62,7 @@ class Store {
     );
     this.events = [];
     this.listCache = new Map();
+    this.idempotency = new Map();
     this.nextId = 90100;
     this.nextEventId = 1;
   }
@@ -120,14 +122,33 @@ class Store {
     return this.nextId++;
   }
 
-  // 列表缓存：key 由路由层拼好。基线版本把 key 拼成 venue|date，
-  // 少了租户维度，也不在写入时失效 —— 缺陷 D3 的两条路径。
+  // 列表缓存：key 必须是 tenant|venue|date 三段（修复缺陷 D3 的泄漏路径）。
+  // 写入路径（创建/取消）必须调用 invalidateVenue（修复缺陷 D3 的过期路径）。
   getCachedList(key: string): unknown[] | undefined {
     return this.listCache.get(key) as unknown[] | undefined;
   }
 
   setCachedList(key: string, items: unknown[]): void {
     this.listCache.set(key, items);
+  }
+
+  invalidateVenue(venueId: string): void {
+    for (const key of this.listCache.keys()) {
+      if (key.split("|")[1] === venueId) this.listCache.delete(key);
+    }
+  }
+
+  // 幂等索引：tenant|client_request_id → booking_id（修复缺陷 D1）。
+  findIdempotent(tenantId: string, clientRequestId: string): number | undefined {
+    return this.idempotency.get(`${tenantId}|${clientRequestId}`);
+  }
+
+  rememberIdempotent(
+    tenantId: string,
+    clientRequestId: string,
+    bookingId: number
+  ): void {
+    this.idempotency.set(`${tenantId}|${clientRequestId}`, bookingId);
   }
 }
 
