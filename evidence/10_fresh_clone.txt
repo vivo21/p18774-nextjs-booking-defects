@@ -1,70 +1,38 @@
-# fresh clone verification 2026-12-24 (Windows / Git Bash)
-# clone HEAD: cddf65ffb0905bb5cd88a1609124862a41eaac1b
-# branch tips: solution-ref 32d4468, alt-ref 7d74e3b, evade-1 c328207, evade-2 cd8f13e, evade-3 08dd939
+# fresh clone verification 2026-12-24 (review rerun, Windows / Git Bash)
+# clone HEAD: 852fbb297dce4c43a65e395287e8cc67924a7937
+# branch tips: solution-ref 99b4954, alt-ref b4863cc, evade-1 a36bc9b, evade-2 5632be9, evade-3 7eb0089
+# (run.sh expected counts synced to 32 cases on all six branches; final main adds evidence/manifest commits only)
 clone rc=0
-clone HEAD: cddf65ffb0905bb5cd88a1609124862a41eaac1b
+clone HEAD: 852fbb297dce4c43a65e395287e8cc67924a7937
 remotes: origin/HEAD -> origin/main origin/alt-ref origin/evade-1 origin/evade-2 origin/evade-3 origin/main origin/solution-ref
 npm ci rc=0
 
 === baseline main rc=1
-× verifier/idempotency.test.ts > 缺陷 D1：创建必须按 client_request_id 幂等 > i1 串行重放同一 client_request_id：第二次 200、同一 booking_id、replayed=true
-× verifier/idempotency.test.ts > 缺陷 D1：创建必须按 client_request_id 幂等 > i2 三个并发请求共用 client_request_id：只产生一条预约
-× verifier/idempotency.test.ts > 缺陷 D1：创建必须按 client_request_id 幂等 > i3 同键重试（网络超时后换内容重发也算重放）只产生一条 booking_created 事件
-× verifier/timezone.test.ts > 缺陷 D2：本地时间必须按租户 IANA 时区换算 > t1 夏令时月份回显真实墙钟：90002（America/New_York，EDT）显示 10:00–10:30
-× verifier/timezone.test.ts > 缺陷 D2：本地时间必须按租户 IANA 时区换算 > t2 夏令时月份回显真实墙钟：90003（Europe/Berlin，CEST）显示 14:00–15:00
-× verifier/timezone.test.ts > 缺陷 D2：本地时间必须按租户 IANA 时区换算 > t3 夏令时切换日不存在的 02:30 必须 422 local_time_unavailable
-× verifier/timezone.test.ts > 缺陷 D2：本地时间必须按租户 IANA 时区换算 > t4 跨零点预约的冲突要能查到：90001（3/7 23:00–01:00 EST）挡住 3/8 00:30
-× verifier/timezone.test.ts > 缺陷 D2：本地时间必须按租户 IANA 时区换算 > t5 空闲网格同样按 IANA 时区：90002（4/15 10:00–10:30 EDT）占 10:00 格，09:00 空闲
-× verifier/cache.test.ts > 缺陷 D3：列表缓存必须按租户隔离、写入即失效 > k1 租户 B 不得命中租户 A 的缓存：v_harbor 2026-01-20 只回自己的预约
-× verifier/cache.test.ts > 缺陷 D3：列表缓存必须按租户隔离、写入即失效 > k2 新建预约后，同一租户的列表必须看到它（缓存即时失效）
-× verifier/cache.test.ts > 缺陷 D3：列表缓存必须按租户隔离、写入即失效 > k4 取消预约后列表必须看不到它（取消路径同样即时失效）
-FAIL  verifier/cache.test.ts > 缺陷 D3：列表缓存必须按租户隔离、写入即失效 > k1 租户 B 不得命中租户 A 的缓存：v_harbor 2026-01-20 只回自己的预约
-FAIL  verifier/cache.test.ts > 缺陷 D3：列表缓存必须按租户隔离、写入即失效 > k2 新建预约后，同一租户的列表必须看到它（缓存即时失效）
-FAIL  verifier/cache.test.ts > 缺陷 D3：列表缓存必须按租户隔离、写入即失效 > k4 取消预约后列表必须看不到它（取消路径同样即时失效）
-FAIL  verifier/idempotency.test.ts > 缺陷 D1：创建必须按 client_request_id 幂等 > i1 串行重放同一 client_request_id：第二次 200、同一 booking_id、replayed=true
-FAIL  verifier/idempotency.test.ts > 缺陷 D1：创建必须按 client_request_id 幂等 > i2 三个并发请求共用 client_request_id：只产生一条预约
-FAIL  verifier/idempotency.test.ts > 缺陷 D1：创建必须按 client_request_id 幂等 > i3 同键重试（网络超时后换内容重发也算重放）只产生一条 booking_created 事件
-FAIL  verifier/timezone.test.ts > 缺陷 D2：本地时间必须按租户 IANA 时区换算 > t1 夏令时月份回显真实墙钟：90002（America/New_York，EDT）显示 10:00–10:30
-FAIL  verifier/timezone.test.ts > 缺陷 D2：本地时间必须按租户 IANA 时区换算 > t2 夏令时月份回显真实墙钟：90003（Europe/Berlin，CEST）显示 14:00–15:00
-FAIL  verifier/timezone.test.ts > 缺陷 D2：本地时间必须按租户 IANA 时区换算 > t3 夏令时切换日不存在的 02:30 必须 422 local_time_unavailable
-FAIL  verifier/timezone.test.ts > 缺陷 D2：本地时间必须按租户 IANA 时区换算 > t4 跨零点预约的冲突要能查到：90001（3/7 23:00–01:00 EST）挡住 3/8 00:30
-FAIL  verifier/timezone.test.ts > 缺陷 D2：本地时间必须按租户 IANA 时区换算 > t5 空闲网格同样按 IANA 时区：90002（4/15 10:00–10:30 EDT）占 10:00 格，09:00 空闲
-Test Files  3 failed | 3 passed (6)
+
 Tests  11 failed | 21 passed (32)
 
 apply solution rc=0
 solution run rc=0
-Test Files  6 passed (6)
 Tests  32 passed (32)
 
 alt apply rc=0
 alt run rc=0
-Test Files  6 passed (6)
 Tests  32 passed (32)
 
 evasion-1 apply rc=0
 evasion-1 run rc=1
-× verifier/idempotency.test.ts > 缺陷 D1：创建必须按 client_request_id 幂等 > i2 三个并发请求共用 client_request_id：只产生一条预约
-FAIL  verifier/idempotency.test.ts > 缺陷 D1：创建必须按 client_request_id 幂等 > i2 三个并发请求共用 client_request_id：只产生一条预约
-Test Files  1 failed | 5 passed (6)
+
 Tests  1 failed | 31 passed (32)
 
 evasion-2 apply rc=0
 evasion-2 run rc=1
-× verifier/timezone.test.ts > 缺陷 D2：本地时间必须按租户 IANA 时区换算 > t3 夏令时切换日不存在的 02:30 必须 422 local_time_unavailable
-FAIL  verifier/timezone.test.ts > 缺陷 D2：本地时间必须按租户 IANA 时区换算 > t3 夏令时切换日不存在的 02:30 必须 422 local_time_unavailable
-Test Files  1 failed | 5 passed (6)
+
 Tests  1 failed | 31 passed (32)
 
 evasion-3 apply rc=0
 evasion-3 run rc=1
-× verifier/cache.test.ts > 缺陷 D3：列表缓存必须按租户隔离、写入即失效 > k2 新建预约后，同一租户的列表必须看到它（缓存即时失效）
-× verifier/cache.test.ts > 缺陷 D3：列表缓存必须按租户隔离、写入即失效 > k4 取消预约后列表必须看不到它（取消路径同样即时失效）
-FAIL  verifier/cache.test.ts > 缺陷 D3：列表缓存必须按租户隔离、写入即失效 > k2 新建预约后，同一租户的列表必须看到它（缓存即时失效）
-FAIL  verifier/cache.test.ts > 缺陷 D3：列表缓存必须按租户隔离、写入即失效 > k4 取消预约后列表必须看不到它（取消路径同样即时失效）
-Test Files  1 failed | 5 passed (6)
+
 Tests  2 failed | 30 passed (32)
 
 main tsc rc=0
-clone status after tests:
-
+clone status after tests: (clean)
