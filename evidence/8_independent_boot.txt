@@ -1,0 +1,40 @@
+$ npx next start -p 3123   # 分支 main（初始 workspace），build 后直接起服务，curl 实测
+
+$ curl -s -H "x-tenant-id: t_acme" http://127.0.0.1:3123/api/tenants
+{"tenants":[{"tenant_id":"t_acme","name":"Acme Freight","tz":"America/New_York"},{"tenant_id":"t_globex","name":"Globex Foods","tz":"Europe/Berlin"}]}
+
+# D2 显示错位：90002（v_harbor）真实墙钟 10:00 EDT，legacy 固定偏移回显 09:00
+$ curl -s -H "x-tenant-id: t_acme" "http://127.0.0.1:3123/api/venues/v_harbor/bookings?date=2026-04-15"
+[{"id":90002,"start_local":"09:00","end_local":"09:30"}]
+
+# D3 跨租户污染：先 t_acme 拉 v_harbor 2026-01-20（90009），再 t_globex 拉同场地同日
+$ curl -s -H "x-tenant-id: t_acme" "http://127.0.0.1:3123/api/venues/v_harbor/bookings?date=2026-01-20"
+ids: 90009
+
+$ curl -s -H "x-tenant-id: t_globex" "http://127.0.0.1:3123/api/venues/v_harbor/bookings?date=2026-01-20"
+ids: 90009
+# t_globex 拿到的是 t_acme 的 90009，自己的 90010 不见了 —— 缓存 key 缺租户维度
+
+# D1 不幂等：同一 client_request_id 连发两次
+$ curl -s -X POST -H "content-type: application/json" -H "x-tenant-id: t_acme" -d "$POST1" http://127.0.0.1:3123/api/venues/v_loft/bookings
+{"booking":{"booking_id":90100,"venue_id":"v_loft","date_local":"2026-02-26","start_local":"09:00","end_local":"09:30","minutes":540,"duration_min":30,"title":"boot demo","attendee_count":3,"status":"active","version":1,"created_at":1798044426236,"client_request_id":"boot-key-1"},"replayed":false}
+status=201
+$ curl ...  同 body 同 key 再来一次
+{"error":{"code":"booking_overlap","message":"该时段与已有预约冲突"}}
+status=409
+# 409 overlap 而不是 200 replay —— 没有幂等，重放变成撞车的第二笔
+
+# D2 拨快空洞不校验：2026-03-08 02:30 在 America/New_York 不存在
+$ curl -s -X POST ... -d "{date:2026-03-08,start:02:30,...}" http://127.0.0.1:3123/api/venues/v_loft/bookings
+{"booking":{"booking_id":90101,"venue_id":"v_loft","date_local":"2026-03-08","start_local":"02:30","end_local":"03:30","minutes":150,"duration_min":60,"title":"ghost slot","attendee_count":2,"status":"active","version":1,"created_at":1798044426349,"client_request_id":"boot-dst-1"},"replayed":false}
+status=201
+# 201 照收；正确行为是 422 local_time_unavailable
+
+# D3 写入不失效：先 GET 填缓存，POST 新建，再 GET 看不到新单
+$ curl -s -H "x-tenant-id: t_acme" ".../v_loft/bookings?date=2026-02-26"
+ids: 90100
+$ curl -s -X POST ... -d "{... client_request_id: boot-cache-1 ...}"   # 新建一笔 16:00
+created booking_id=90102
+$ curl -s -H "x-tenant-id: t_acme" ".../v_loft/bookings?date=2026-02-26"   # 再拉
+ids: 90100
+# 新单 90102 不在列表里 —— 写入后缓存未失效

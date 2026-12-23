@@ -1,17 +1,15 @@
 diff --git a/app/api/venues/[venueId]/bookings/route.ts b/app/api/venues/[venueId]/bookings/route.ts
-index 0784cc5..cf4626a 100644
+index 9c15d75..f4800a8 100644
 --- a/app/api/venues/[venueId]/bookings/route.ts
 +++ b/app/api/venues/[venueId]/bookings/route.ts
-@@ -1,6 +1,6 @@
+@@ -1,5 +1,5 @@
  import { store, type BookingRow, type TenantRow } from "../../../../../server/store";
--import { epochToLocal, localToEpoch } from "../../../../../server/tz";
--import { fmtMinutes } from "../../../../../server/tzLegacy";
-+import { epochToLocal } from "../../../../../server/tz";
-+import { fmtMinutes, localToEpochLegacy } from "../../../../../server/tzLegacy";
+-import { localToEpoch } from "../../../../../server/tz";
++import { localToEpochLegacy } from "../../../../../server/tzLegacy";
+ import { toListItem, type ListItem } from "../../../../../server/serialize";
  
  /**
-  * 场地预约列表与创建（参考解）。
-@@ -146,10 +146,10 @@ export async function POST(req: Request, ctx: Ctx) {
+@@ -110,10 +110,10 @@ export async function POST(req: Request, ctx: Ctx) {
    if (!key || typeof key !== "string" || key.length > 80)
      return err(422, "invalid_client_request_id", "client_request_id 必填（1..80 字符）");
  

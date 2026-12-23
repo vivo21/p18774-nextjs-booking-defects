@@ -1,5 +1,5 @@
 diff --git a/app/api/bookings/[bookingId]/cancel/route.ts b/app/api/bookings/[bookingId]/cancel/route.ts
-index 9d74bf8..8adf599 100644
+index b5b9dc9..5c4cd35 100644
 --- a/app/api/bookings/[bookingId]/cancel/route.ts
 +++ b/app/api/bookings/[bookingId]/cancel/route.ts
 @@ -24,7 +24,7 @@ export async function POST(_req: Request, ctx: Ctx) {
@@ -33,7 +33,7 @@ index dfd20fc..6bc0393 100644
      busy.push([local.minutes, local.minutes + r.duration_min]);
    }
 diff --git a/app/api/venues/[venueId]/bookings/route.ts b/app/api/venues/[venueId]/bookings/route.ts
-index 6d783f1..0784cc5 100644
+index b3118de..9c15d75 100644
 --- a/app/api/venues/[venueId]/bookings/route.ts
 +++ b/app/api/venues/[venueId]/bookings/route.ts
 @@ -1,15 +1,12 @@
@@ -41,10 +41,9 @@ index 6d783f1..0784cc5 100644
 -import {
 -  epochToLocalLegacy,
 -  localToEpochLegacy,
--  fmtMinutes,
 -} from "../../../../../server/tzLegacy";
-+import { epochToLocal, localToEpoch } from "../../../../../server/tz";
-+import { fmtMinutes } from "../../../../../server/tzLegacy";
++import { localToEpoch } from "../../../../../server/tz";
+ import { toListItem, type ListItem } from "../../../../../server/serialize";
  
  /**
 - * 场地预约列表与创建。
@@ -58,16 +57,7 @@ index 6d783f1..0784cc5 100644
   */
  
  interface Ctx {
-@@ -33,7 +30,7 @@ export interface ListItem {
- }
- 
- export function toListItem(tenant: TenantRow, row: BookingRow): ListItem {
--  const local = epochToLocalLegacy(tenant, row.start_utc);
-+  const local = epochToLocal(tenant.tz, row.start_utc);
-   const endMinutes = local.minutes + row.duration_min;
-   return {
-     booking_id: row.booking_id,
-@@ -71,9 +68,8 @@ export async function GET(req: Request, ctx: Ctx) {
+@@ -35,9 +32,8 @@ export async function GET(req: Request, ctx: Ctx) {
    if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
      return err(422, "invalid_date", "date 必须是 YYYY-MM-DD");
  
@@ -79,7 +69,7 @@ index 6d783f1..0784cc5 100644
    const cached = store.getCachedList(cacheKey) as ListItem[] | undefined;
    if (cached) {
      return Response.json({
-@@ -150,19 +146,31 @@ export async function POST(req: Request, ctx: Ctx) {
+@@ -114,19 +110,31 @@ export async function POST(req: Request, ctx: Ctx) {
    if (!key || typeof key !== "string" || key.length > 80)
      return err(422, "invalid_client_request_id", "client_request_id 必填（1..80 字符）");
  
@@ -118,7 +108,7 @@ index 6d783f1..0784cc5 100644
    const bookingId = store.nextBookingId();
    const row: BookingRow = {
      booking_id: bookingId,
-@@ -179,7 +187,8 @@ export async function POST(req: Request, ctx: Ctx) {
+@@ -143,7 +151,8 @@ export async function POST(req: Request, ctx: Ctx) {
    };
    store.insertBooking(row);
    store.recordEvent("booking_created", row);
@@ -128,6 +118,32 @@ index 6d783f1..0784cc5 100644
  
    return Response.json(
      { booking: toListItem(tenant, row), replayed: false },
+diff --git a/server/serialize.ts b/server/serialize.ts
+index 1a670a9..80f75ad 100644
+--- a/server/serialize.ts
++++ b/server/serialize.ts
+@@ -1,9 +1,10 @@
+ // 列表/详情条目的统一序列化。放在这里而不是 route 文件里，
+ // 是因为 Next 要求 route.ts 只导出 HTTP handler 与路由配置，
+ // 辅助函数导出会让构建期的路由类型检查直接失败。
+-// D2 的“显示层”换算就发生在这里：初始 workspace 用 legacy 固定偏移。
++// D2 参考解的“显示层”换算：按租户 IANA 时区回显。
+ import type { BookingRow, TenantRow } from "./store";
+-import { epochToLocalLegacy, fmtMinutes } from "./tzLegacy";
++import { epochToLocal } from "./tz";
++import { fmtMinutes } from "./tzLegacy";
+ 
+ export interface ListItem {
+   booking_id: number;
+@@ -22,7 +23,7 @@ export interface ListItem {
+ }
+ 
+ export function toListItem(tenant: TenantRow, row: BookingRow): ListItem {
+-  const local = epochToLocalLegacy(tenant, row.start_utc);
++  const local = epochToLocal(tenant.tz, row.start_utc);
+   const endMinutes = local.minutes + row.duration_min;
+   return {
+     booking_id: row.booking_id,
 diff --git a/server/store.ts b/server/store.ts
 index a38ead6..15fec45 100644
 --- a/server/store.ts

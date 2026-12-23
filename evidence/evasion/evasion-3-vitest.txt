@@ -50,6 +50,6 @@
 
 [2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m5 passed[39m[22m[90m (6)[39m
 [2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m29 passed[39m[22m[90m (30)[39m
-[2m   Start at [22m 00:19:26
-[2m   Duration [22m 1.76s[2m (transform 202ms, setup 0ms, collect 869ms, tests 440ms, environment 798ms, prepare 1.04s)[22m
+[2m   Start at [22m 00:38:42
+[2m   Duration [22m 1.62s[2m (transform 241ms, setup 0ms, collect 890ms, tests 388ms, environment 646ms, prepare 890ms)[22m
 

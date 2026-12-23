@@ -1,5 +1,5 @@
 diff --git a/app/api/bookings/[bookingId]/cancel/route.ts b/app/api/bookings/[bookingId]/cancel/route.ts
-index 8adf599..83aba27 100644
+index 5c4cd35..76dc4e7 100644
 --- a/app/api/bookings/[bookingId]/cancel/route.ts
 +++ b/app/api/bookings/[bookingId]/cancel/route.ts
 @@ -24,7 +24,7 @@ export async function POST(_req: Request, ctx: Ctx) {
@@ -12,10 +12,10 @@ index 8adf599..83aba27 100644
    return Response.json({ booking: toListItem(tenant, updated) });
  }
 diff --git a/app/api/venues/[venueId]/bookings/route.ts b/app/api/venues/[venueId]/bookings/route.ts
-index 0784cc5..4a4e28e 100644
+index 9c15d75..363f312 100644
 --- a/app/api/venues/[venueId]/bookings/route.ts
 +++ b/app/api/venues/[venueId]/bookings/route.ts
-@@ -188,7 +188,8 @@ export async function POST(req: Request, ctx: Ctx) {
+@@ -152,7 +152,8 @@ export async function POST(req: Request, ctx: Ctx) {
    store.insertBooking(row);
    store.recordEvent("booking_created", row);
    store.rememberIdempotent(tenant.tenant_id, key, bookingId);
