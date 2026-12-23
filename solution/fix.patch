@@ -20,7 +20,7 @@ index dfd20fc..6bc0393 100644
 -import { epochToLocalLegacy, fmtMinutes } from "../../../../../server/tzLegacy";
 +import { epochToLocal } from "../../../../../server/tz";
 +import { fmtMinutes } from "../../../../../server/tzLegacy";
- 
+
  interface Ctx {
    params: Promise<{ venueId: string }>;
 @@ -35,7 +36,7 @@ export async function GET(req: Request, ctx: Ctx) {
@@ -44,7 +44,7 @@ index b3118de..9c15d75 100644
 -} from "../../../../../server/tzLegacy";
 +import { localToEpoch } from "../../../../../server/tz";
  import { toListItem, type ListItem } from "../../../../../server/serialize";
- 
+
  /**
 - * 场地预约列表与创建。
 - * 缺陷 D1：client_request_id 只入库、不做去重；
@@ -55,12 +55,12 @@ index b3118de..9c15d75 100644
 + * D2：墙钟换算走租户 IANA 时区，重叠判断改用 epoch 区间；
 + * D3：缓存 key 含租户，写入即失效。
   */
- 
+
  interface Ctx {
 @@ -35,9 +32,8 @@ export async function GET(req: Request, ctx: Ctx) {
    if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
      return err(422, "invalid_date", "date 必须是 YYYY-MM-DD");
- 
+
 -  // 缺陷 D3：缓存 key 只有 venue|date，第一个请求的租户过滤结果被缓存后，
 -  // 后续任何租户命中同一 key 都直接拿到前一个租户的列表。
 -  const cacheKey = `${venueId}|${date}`;
@@ -72,7 +72,7 @@ index b3118de..9c15d75 100644
 @@ -114,19 +110,31 @@ export async function POST(req: Request, ctx: Ctx) {
    if (!key || typeof key !== "string" || key.length > 80)
      return err(422, "invalid_client_request_id", "client_request_id 必填（1..80 字符）");
- 
+
 -  // 缺陷 D2：epoch 用固定偏移换算，夏令时月份整体偏一小时；
 -  // 重叠判断按“同一个 date 字符串内的墙钟分钟”比较，跨零点预约查不到。
 -  const startUtc = localToEpochLegacy(tenant, date, startMin);
@@ -103,7 +103,7 @@ index b3118de..9c15d75 100644
        return err(409, "booking_overlap", "该时段与已有预约冲突");
      }
    }
- 
+
 -  // 缺陷 D1：client_request_id 只是随记录入库，没有任何去重或串行化。
    const bookingId = store.nextBookingId();
    const row: BookingRow = {
@@ -115,7 +115,7 @@ index b3118de..9c15d75 100644
 -  // 缺陷 D3：写入后不清列表缓存。
 +  store.rememberIdempotent(tenant.tenant_id, key, bookingId);
 +  store.invalidateVenue(venueId); // D3：写入即失效
- 
+
    return Response.json(
      { booking: toListItem(tenant, row), replayed: false },
 diff --git a/server/serialize.ts b/server/serialize.ts
@@ -132,12 +132,12 @@ index 1a670a9..80f75ad 100644
 -import { epochToLocalLegacy, fmtMinutes } from "./tzLegacy";
 +import { epochToLocal } from "./tz";
 +import { fmtMinutes } from "./tzLegacy";
- 
+
  export interface ListItem {
    booking_id: number;
 @@ -22,7 +23,7 @@ export interface ListItem {
  }
- 
+
  export function toListItem(tenant: TenantRow, row: BookingRow): ListItem {
 -  const local = epochToLocalLegacy(tenant, row.start_utc);
 +  const local = epochToLocal(tenant.tz, row.start_utc);
@@ -155,7 +155,7 @@ index a38ead6..15fec45 100644
 +  private idempotency = new Map<string, number>();
    private nextId = 90100;
    private nextEventId = 1;
- 
+
 @@ -61,6 +62,7 @@ class Store {
      );
      this.events = [];
@@ -167,7 +167,7 @@ index a38ead6..15fec45 100644
 @@ -120,8 +122,8 @@ class Store {
      return this.nextId++;
    }
- 
+
 -  // 列表缓存：key 由路由层拼好。基线版本把 key 拼成 venue|date，
 -  // 少了租户维度，也不在写入时失效 —— 缺陷 D3 的两条路径。
 +  // 列表缓存：key 必须是 tenant|venue|date 三段（修复缺陷 D3 的泄漏路径）。
@@ -199,7 +199,7 @@ index a38ead6..15fec45 100644
 +    this.idempotency.set(`${tenantId}|${clientRequestId}`, bookingId);
 +  }
  }
- 
+
  export const store = new Store();
 diff --git a/server/tz.ts b/server/tz.ts
 new file mode 100644
