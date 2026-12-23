@@ -1,0 +1,20 @@
+[
+  {
+    "venue_id": "v_harbor",
+    "name": "Harbor Room",
+    "capacity": 12,
+    "shared": true
+  },
+  {
+    "venue_id": "v_loft",
+    "name": "Loft Studio",
+    "capacity": 8,
+    "shared": false
+  },
+  {
+    "venue_id": "v_atelier",
+    "name": "Atelier Hall",
+    "capacity": 20,
+    "shared": false
+  }
+]

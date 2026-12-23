@@ -1,0 +1,29 @@
+{
+  "name": "p18774-nextjs-booking-defects",
+  "version": "1.0.0",
+  "private": true,
+  "description": "B5 缺陷修复·Next.js 全栈·困难 题包：场地预约应用三缺陷（幂等并发、时区错位、跨租户缓存污染）",
+  "scripts": {
+    "dev": "next dev -p 3100",
+    "build": "next build",
+    "start": "next start -p 3100",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --reporter=verbose"
+  },
+  "dependencies": {
+    "next": "15.5.31",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "10.4.0",
+    "@testing-library/react": "16.1.0",
+    "@types/node": "22.10.2",
+    "@types/react": "19.0.2",
+    "@types/react-dom": "19.0.2",
+    "@vitejs/plugin-react": "4.3.4",
+    "jsdom": "26.0.0",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  }
+}

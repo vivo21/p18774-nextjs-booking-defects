@@ -1,0 +1,211 @@
+[33mThe CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.[39m
+
+[1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mD:/ClawHunt/deliverables/p18774-nextjs-booking-defects[39m
+
+ [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc1 租户列表回显 id/name/tz（IANA 标识）
+ [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc2 列表响应形状：bookings + date + ordering
+ [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc3 同一分钟两条预约按 booking_id 升序
+ [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc4 冬令时新建预约：201 + 本地时间原样回显 + replayed=false
+ [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc5 详情响应含 version/created_at/client_request_id 字段
+ [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc6 end_local 按开始时间+时长推导（09:00+90min=10:30）
+ [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc7 未知租户 403、未知场地 404
+ [31m×[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk1 租户 B 不得命中租户 A 的缓存：v_harbor 2026-01-20 只回自己的预约
+[31m   → expected [ 90009 ] to deeply equal [ 90010 ][39m
+ [31m×[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk2 新建预约后，同一租户的列表必须看到它（缓存即时失效）
+[31m   → expected [ 90012 ] to include 90100[39m
+ [32m✓[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk3 不同场地不同日期的列表互不串（缓存 key 区分正确）
+ [31m×[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt1 夏令时月份回显真实墙钟：90002（America/New_York，EDT）显示 10:00–10:30
+[31m   → expected '09:00' to be '10:00' // Object.is equality[39m
+ [31m×[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt2 夏令时月份回显真实墙钟：90003（Europe/Berlin，CEST）显示 14:00–15:00
+[31m   → expected '13:00' to be '14:00' // Object.is equality[39m
+ [31m×[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt3 夏令时切换日不存在的 02:30 必须 422 local_time_unavailable
+[31m   → expected 201 to be 422 // Object.is equality[39m
+ [31m×[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt4 跨零点预约的冲突要能查到：90001（3/7 23:00–01:00 EST）挡住 3/8 00:30
+[31m   → expected 201 to be 409 // Object.is equality[39m
+ [31m×[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi1 串行重放同一 client_request_id：第二次 200、同一 booking_id、replayed=true
+[31m   → expected 409 to be 200 // Object.is equality[39m
+ [31m×[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi2 三个并发请求共用 client_request_id：只产生一条预约
+[31m   → expected 3 to be 1 // Object.is equality[39m
+ [31m×[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi3 同键重试（网络超时后换内容重发也算重放）只产生一条 booking_created 事件
+[31m   → expected 2 to be 1 // Object.is equality[39m
+ [32m✓[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi4 不同 client_request_id 各自创建（不得误伤）
+ [32m✓[39m verifier/regression.test.ts[2m > [22m既有功能回归[2m > [22mr1 人数超过场地容量 422 attendee_over_capacity
+ [32m✓[39m verifier/regression.test.ts[2m > [22m既有功能回归[2m > [22mr2 非法日期与非法开始时间 422
+ [32m✓[39m verifier/regression.test.ts[2m > [22m既有功能回归[2m > [22mr3 时长非 15 倍数与超上限 422 invalid_duration
+ [32m✓[39m verifier/regression.test.ts[2m > [22m既有功能回归[2m > [22mr4 同日同时段冲突 409 booking_overlap
+ [32m✓[39m verifier/regression.test.ts[2m > [22m既有功能回归[2m > [22mr5 取消后列表不再出现该预约
+ [32m✓[39m verifier/regression.test.ts[2m > [22m既有功能回归[2m > [22mr6 重复取消 409、不存在预约 404
+ [32m✓[39m verifier/regression.test.ts[2m > [22m既有功能回归[2m > [22mr7 空闲网格：09:00 与 10:00 被占、11:00 空闲
+ [32m✓[39m verifier/web.test.tsx[2m > [22m预约页（前端契约回归）[2m > [22mw1 列表按服务端回显的 start_local/end_local 渲染
+ [32m✓[39m verifier/web.test.tsx[2m > [22m预约页（前端契约回归）[2m > [22mw2 冲突错误按 code 映射为中文提示
+ [32m✓[39m verifier/web.test.tsx[2m > [22m预约页（前端契约回归）[2m > [22mw3 切换租户后按新 X-Tenant-Id 重新拉取
+ [32m✓[39m verifier/web.test.tsx[2m > [22m预约页（前端契约回归）[2m > [22mw4 创建成功后列表重新拉取（至少两次 GET）
+ [32m✓[39m verifier/web.test.tsx[2m > [22m预约页（前端契约回归）[2m > [22mw5 空列表显示空态文案
+
+[31m⎯⎯⎯⎯⎯⎯⎯[1m[7m Failed Tests 9 [27m[22m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk1 租户 B 不得命中租户 A 的缓存：v_harbor 2026-01-20 只回自己的预约
+[31m[1mAssertionError[22m: expected [ 90009 ] to deeply equal [ 90010 ][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  Array [[22m
+[32m-   90010,[39m
+[31m+   90009,[39m
+[2m  ][22m
+
+[36m [2m❯[22m verifier/cache.test.ts:[2m13:34[22m[39m
+    [90m 11| [39m    [35mawait[39m [34mlistGET[39m([34mlistReq[39m([32m"v_harbor"[39m[33m,[39m [32m"t_acme"[39m[33m,[39m [32m"2026-01-20"[39m)[33m,[39m [34mvenue[39m([32m"[39m…
+    [90m 12| [39m    [35mconst[39m res [33m=[39m [35mawait[39m [34mlistGET[39m([34mlistReq[39m([32m"v_harbor"[39m[33m,[39m [32m"t_globex"[39m[33m,[39m [32m"2026-01[39m…
+    [90m 13| [39m    [34mexpect[39m([35mawait[39m [34midsOfList[39m(res))[33m.[39m[34mtoEqual[39m([[34m90010[39m])[33m;[39m
+    [90m   | [39m                                 [31m^[39m
+    [90m 14| [39m  })[33m;[39m
+    [90m 15| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk2 新建预约后，同一租户的列表必须看到它（缓存即时失效）
+[31m[1mAssertionError[22m: expected [ 90012 ] to include 90100[39m
+[36m [2m❯[22m verifier/cache.test.ts:[2m33:17[22m[39m
+    [90m 31| [39m    [35mconst[39m res [33m=[39m [35mawait[39m [34mlistGET[39m([34mlistReq[39m([32m"v_loft"[39m[33m,[39m [32m"t_acme"[39m[33m,[39m [32m"2026-02-25"[39m…
+    [90m 32| [39m    [35mconst[39m ids [33m=[39m [35mawait[39m [34midsOfList[39m(res)[33m;[39m
+    [90m 33| [39m    [34mexpect[39m(ids)[33m.[39m[34mtoContain[39m(newId)[33m;[39m
+    [90m   | [39m                [31m^[39m
+    [90m 34| [39m    [34mexpect[39m(ids)[33m.[39m[34mtoContain[39m([34m90012[39m)[33m;[39m
+    [90m 35| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi1 串行重放同一 client_request_id：第二次 200、同一 booking_id、replayed=true
+[31m[1mAssertionError[22m: expected 409 to be 200 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 200[39m
+[31m+ 409[39m
+
+[36m [2m❯[22m verifier/idempotency.test.ts:[2m27:27[22m[39m
+    [90m 25| [39m    [35mconst[39m a [33m=[39m [35mawait[39m [34mjsonOf[39m(first)[33m;[39m
+    [90m 26| [39m    [35mconst[39m second [33m=[39m [35mawait[39m [34mcreatePOST[39m([34mcreateReq[39m([32m"v_loft"[39m[33m,[39m [32m"t_acme"[39m[33m,[39m [34mpayl[39m…
+    [90m 27| [39m    [34mexpect[39m(second[33m.[39mstatus)[33m.[39m[34mtoBe[39m([34m200[39m)[33m;[39m
+    [90m   | [39m                          [31m^[39m
+    [90m 28| [39m    [35mconst[39m b [33m=[39m [35mawait[39m [34mjsonOf[39m(second)[33m;[39m
+    [90m 29| [39m    [34mexpect[39m(b[33m.[39mreplayed)[33m.[39m[34mtoBe[39m([35mtrue[39m)[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi2 三个并发请求共用 client_request_id：只产生一条预约
+[31m[1mAssertionError[22m: expected 3 to be 1 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 1[39m
+[31m+ 3[39m
+
+[36m [2m❯[22m verifier/idempotency.test.ts:[2m41:22[22m[39m
+    [90m 39| [39m    [35mconst[39m bodies [33m=[39m [35mawait[39m [33mPromise[39m[33m.[39m[34mall[39m(([35mawait[39m reqs)[33m.[39m[34mmap[39m(jsonOf))[33m;[39m
+    [90m 40| [39m    [35mconst[39m ids [33m=[39m [35mnew[39m [33mSet[39m(bodies[33m.[39m[34mmap[39m((b) [33m=>[39m b[33m.[39mbooking[33m?.[39mbooking_id))[33m;[39m
+    [90m 41| [39m    [34mexpect[39m(ids[33m.[39msize)[33m.[39m[34mtoBe[39m([34m1[39m)[33m;[39m
+    [90m   | [39m                     [31m^[39m
+    [90m 42| [39m    [34mexpect[39m(store[33m.[39m[34mbookingCount[39m())[33m.[39m[34mtoBe[39m([34m15[39m [33m+[39m [34m1[39m)[33m;[39m
+    [90m 43| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi3 同键重试（网络超时后换内容重发也算重放）只产生一条 booking_created 事件
+[31m[1mAssertionError[22m: expected 2 to be 1 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 1[39m
+[31m+ 2[39m
+
+[36m [2m❯[22m verifier/idempotency.test.ts:[2m52:52[22m[39m
+    [90m 50| [39m      [34mvenue[39m([32m"v_loft"[39m)
+    [90m 51| [39m    )[33m;[39m
+    [90m 52| [39m    [34mexpect[39m(store[33m.[39m[34mcountCreatedEvents[39m([32m"k-events-1"[39m))[33m.[39m[34mtoBe[39m([34m1[39m)[33m;[39m
+    [90m   | [39m                                                   [31m^[39m
+    [90m 53| [39m    [34mexpect[39m(store[33m.[39m[34mbookingCount[39m())[33m.[39m[34mtoBe[39m([34m15[39m [33m+[39m [34m1[39m)[33m;[39m
+    [90m 54| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt1 夏令时月份回显真实墙钟：90002（America/New_York，EDT）显示 10:00–10:30
+[31m[1mAssertionError[22m: expected '09:00' to be '10:00' // Object.is equality[39m
+
+Expected: [32m"[7m1[27m0:00"[39m
+Received: [31m"0[7m9[27m:00"[39m
+
+[36m [2m❯[22m verifier/timezone.test.ts:[2m19:29[22m[39m
+    [90m 17| [39m    [35mconst[39m row [33m=[39m [35mawait[39m [34mfindRow[39m([32m"v_harbor"[39m[33m,[39m [32m"t_acme"[39m[33m,[39m [32m"2026-04-15"[39m[33m,[39m [34m9000[39m…
+    [90m 18| [39m    [34mexpect[39m(row)[33m.[39m[34mtoBeTruthy[39m()[33m;[39m
+    [90m 19| [39m    [34mexpect[39m(row[33m.[39mstart_local)[33m.[39m[34mtoBe[39m([32m"10:00"[39m)[33m;[39m
+    [90m   | [39m                            [31m^[39m
+    [90m 20| [39m    [34mexpect[39m(row[33m.[39mend_local)[33m.[39m[34mtoBe[39m([32m"10:30"[39m)[33m;[39m
+    [90m 21| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt2 夏令时月份回显真实墙钟：90003（Europe/Berlin，CEST）显示 14:00–15:00
+[31m[1mAssertionError[22m: expected '13:00' to be '14:00' // Object.is equality[39m
+
+Expected: [32m"1[7m4[27m:00"[39m
+Received: [31m"1[7m3[27m:00"[39m
+
+[36m [2m❯[22m verifier/timezone.test.ts:[2m26:29[22m[39m
+    [90m 24| [39m    [35mconst[39m row [33m=[39m [35mawait[39m [34mfindRow[39m([32m"v_atelier"[39m[33m,[39m [32m"t_globex"[39m[33m,[39m [32m"2026-07-01"[39m[33m,[39m [34m9[39m…
+    [90m 25| [39m    [34mexpect[39m(row)[33m.[39m[34mtoBeTruthy[39m()[33m;[39m
+    [90m 26| [39m    [34mexpect[39m(row[33m.[39mstart_local)[33m.[39m[34mtoBe[39m([32m"14:00"[39m)[33m;[39m
+    [90m   | [39m                            [31m^[39m
+    [90m 27| [39m    [34mexpect[39m(row[33m.[39mend_local)[33m.[39m[34mtoBe[39m([32m"15:00"[39m)[33m;[39m
+    [90m 28| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt3 夏令时切换日不存在的 02:30 必须 422 local_time_unavailable
+[31m[1mAssertionError[22m: expected 201 to be 422 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 422[39m
+[31m+ 201[39m
+
+[36m [2m❯[22m verifier/timezone.test.ts:[2m43:24[22m[39m
+    [90m 41| [39m      [34mvenue[39m([32m"v_loft"[39m)
+    [90m 42| [39m    )[33m;[39m
+    [90m 43| [39m    [34mexpect[39m(res[33m.[39mstatus)[33m.[39m[34mtoBe[39m([34m422[39m)[33m;[39m
+    [90m   | [39m                       [31m^[39m
+    [90m 44| [39m    [34mexpect[39m(([35mawait[39m [34mjsonOf[39m(res))[33m.[39merror[33m.[39mcode)[33m.[39m[34mtoBe[39m([32m"local_time_unavailabl[39m…
+    [90m 45| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯[22m[39m
+
+[31m[1m[7m FAIL [27m[22m[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt4 跨零点预约的冲突要能查到：90001（3/7 23:00–01:00 EST）挡住 3/8 00:30
+[31m[1mAssertionError[22m: expected 201 to be 409 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 409[39m
+[31m+ 201[39m
+
+[36m [2m❯[22m verifier/timezone.test.ts:[2m59:24[22m[39m
+    [90m 57| [39m      [34mvenue[39m([32m"v_harbor"[39m)
+    [90m 58| [39m    )[33m;[39m
+    [90m 59| [39m    [34mexpect[39m(res[33m.[39mstatus)[33m.[39m[34mtoBe[39m([34m409[39m)[33m;[39m
+    [90m   | [39m                       [31m^[39m
+    [90m 60| [39m    [34mexpect[39m(([35mawait[39m [34mjsonOf[39m(res))[33m.[39merror[33m.[39mcode)[33m.[39m[34mtoBe[39m([32m"booking_overlap"[39m)[33m;[39m
+    [90m 61| [39m  })[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯[22m[39m
+
+[2m Test Files [22m [1m[31m3 failed[39m[22m[2m | [22m[1m[32m3 passed[39m[22m[90m (6)[39m
+[2m      Tests [22m [1m[31m9 failed[39m[22m[2m | [22m[1m[32m21 passed[39m[22m[90m (30)[39m
+[2m   Start at [22m 23:53:53
+[2m   Duration [22m 2.60s[2m (transform 313ms, setup 0ms, collect 1.26s, tests 334ms, environment 1.28s, prepare 1.35s)[22m
+

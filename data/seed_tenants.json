@@ -1,0 +1,14 @@
+[
+  {
+    "tenant_id": "t_acme",
+    "name": "Acme Freight",
+    "tz": "America/New_York",
+    "legacy_offset_hours": -5
+  },
+  {
+    "tenant_id": "t_globex",
+    "name": "Globex Foods",
+    "tz": "Europe/Berlin",
+    "legacy_offset_hours": 1
+  }
+]
