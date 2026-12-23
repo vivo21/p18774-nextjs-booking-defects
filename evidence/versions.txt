@@ -1,0 +1,11 @@
+node v22.23.4
+npm 10.9.9
+vitest vitest/2.1.8 win32-x64 node-v22.23.4
+next 15.5.31
+react 19.0.0
+react-dom 19.0.0
+typescript 5.7.2
+jsdom 26.0.0
+@testing-library/react 16.1.0
+@testing-library/dom 10.4.0
+@vitejs/plugin-react 4.3.4

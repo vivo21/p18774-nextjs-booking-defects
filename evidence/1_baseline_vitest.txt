@@ -9,11 +9,13 @@
  [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc5 详情响应含 version/created_at/client_request_id 字段
  [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc6 end_local 按开始时间+时长推导（09:00+90min=10:30）
  [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc7 未知租户 403、未知场地 404
- [31m×[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk1 租户 B 不得命中租户 A 的缓存：v_harbor 2026-01-20 只回自己的预约
-[31m   → expected [ 90009 ] to deeply equal [ 90010 ][39m
- [31m×[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk2 新建预约后，同一租户的列表必须看到它（缓存即时失效）
-[31m   → expected [ 90012 ] to include 90100[39m
- [32m✓[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk3 不同场地不同日期的列表互不串（缓存 key 区分正确）
+ [31m×[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi1 串行重放同一 client_request_id：第二次 200、同一 booking_id、replayed=true
+[31m   → expected 409 to be 200 // Object.is equality[39m
+ [31m×[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi2 三个并发请求共用 client_request_id：只产生一条预约
+[31m   → expected 3 to be 1 // Object.is equality[39m
+ [31m×[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi3 同键重试（网络超时后换内容重发也算重放）只产生一条 booking_created 事件
+[31m   → expected 2 to be 1 // Object.is equality[39m
+ [32m✓[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi4 不同 client_request_id 各自创建（不得误伤）
  [31m×[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt1 夏令时月份回显真实墙钟：90002（America/New_York，EDT）显示 10:00–10:30
 [31m   → expected '09:00' to be '10:00' // Object.is equality[39m
  [31m×[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt2 夏令时月份回显真实墙钟：90003（Europe/Berlin，CEST）显示 14:00–15:00
@@ -22,13 +24,11 @@
 [31m   → expected 201 to be 422 // Object.is equality[39m
  [31m×[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt4 跨零点预约的冲突要能查到：90001（3/7 23:00–01:00 EST）挡住 3/8 00:30
 [31m   → expected 201 to be 409 // Object.is equality[39m
- [31m×[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi1 串行重放同一 client_request_id：第二次 200、同一 booking_id、replayed=true
-[31m   → expected 409 to be 200 // Object.is equality[39m
- [31m×[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi2 三个并发请求共用 client_request_id：只产生一条预约
-[31m   → expected 3 to be 1 // Object.is equality[39m
- [31m×[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi3 同键重试（网络超时后换内容重发也算重放）只产生一条 booking_created 事件
-[31m   → expected 2 to be 1 // Object.is equality[39m
- [32m✓[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi4 不同 client_request_id 各自创建（不得误伤）
+ [31m×[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk1 租户 B 不得命中租户 A 的缓存：v_harbor 2026-01-20 只回自己的预约
+[31m   → expected [ 90009 ] to deeply equal [ 90010 ][39m
+ [31m×[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk2 新建预约后，同一租户的列表必须看到它（缓存即时失效）
+[31m   → expected [ 90012 ] to include 90100[39m
+ [32m✓[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk3 不同场地不同日期的列表互不串（缓存 key 区分正确）
  [32m✓[39m verifier/regression.test.ts[2m > [22m既有功能回归[2m > [22mr1 人数超过场地容量 422 attendee_over_capacity
  [32m✓[39m verifier/regression.test.ts[2m > [22m既有功能回归[2m > [22mr2 非法日期与非法开始时间 422
  [32m✓[39m verifier/regression.test.ts[2m > [22m既有功能回归[2m > [22mr3 时长非 15 倍数与超上限 422 invalid_duration
@@ -206,6 +206,6 @@ Received: [31m"1[7m3[27m:00"[39m
 
 [2m Test Files [22m [1m[31m3 failed[39m[22m[2m | [22m[1m[32m3 passed[39m[22m[90m (6)[39m
 [2m      Tests [22m [1m[31m9 failed[39m[22m[2m | [22m[1m[32m21 passed[39m[22m[90m (30)[39m
-[2m   Start at [22m 23:53:53
-[2m   Duration [22m 2.60s[2m (transform 313ms, setup 0ms, collect 1.26s, tests 334ms, environment 1.28s, prepare 1.35s)[22m
+[2m   Start at [22m 00:30:38
+[2m   Duration [22m 1.89s[2m (transform 216ms, setup 0ms, collect 1.15s, tests 328ms, environment 861ms, prepare 981ms)[22m
 

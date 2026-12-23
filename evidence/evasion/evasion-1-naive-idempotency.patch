@@ -1,0 +1,32 @@
+diff --git a/app/api/venues/[venueId]/bookings/route.ts b/app/api/venues/[venueId]/bookings/route.ts
+index 0784cc5..28a6229 100644
+--- a/app/api/venues/[venueId]/bookings/route.ts
++++ b/app/api/venues/[venueId]/bookings/route.ts
+@@ -151,19 +151,20 @@ export async function POST(req: Request, ctx: Ctx) {
+   if (startUtc === null)
+     return err(422, "local_time_unavailable", "该本地时间在该租户时区不存在（夏令时拨快）");
+ 
+-  // 唯一一次异步取数；之后的 查重→重叠→插入→记索引 全在同步代码里完成，
+-  // 单线程事件循环保证这段临界区不会交错（修复 D1）。
+-  const rows = await store.activeBookingsForVenue(venueId);
+-
+-  const dupId = store.findIdempotent(tenant.tenant_id, key);
+-  if (dupId !== undefined) {
+-    const orig = store.getBooking(dupId)!;
++  // 规避实现：查重挪到取数之前，插入之后再记索引。
++  // 串行重放能拦住（i1 过），但“查重→插入→记索引”被 await 切断，
++  // 并发请求全部在彼此记索引之前通过查重 —— i2 必挂。
++  const pre = store.findIdempotent(tenant.tenant_id, key);
++  if (pre !== undefined) {
++    const orig = store.getBooking(pre)!;
+     return Response.json(
+       { booking: toListItem(tenant, orig), replayed: true },
+       { status: 200 }
+     );
+   }
+ 
++  const rows = await store.activeBookingsForVenue(venueId);
++
+   const endUtc = startUtc + dur * 60000;
+   for (const r of rows) {
+     if (endUtc > r.start_utc && r.start_utc + r.duration_min * 60000 > startUtc) {

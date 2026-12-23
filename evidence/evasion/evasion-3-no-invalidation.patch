@@ -1,0 +1,27 @@
+diff --git a/app/api/bookings/[bookingId]/cancel/route.ts b/app/api/bookings/[bookingId]/cancel/route.ts
+index 8adf599..83aba27 100644
+--- a/app/api/bookings/[bookingId]/cancel/route.ts
++++ b/app/api/bookings/[bookingId]/cancel/route.ts
+@@ -24,7 +24,7 @@ export async function POST(_req: Request, ctx: Ctx) {
+   });
+   const updated = store.getBooking(row.booking_id)!;
+   store.recordEvent("booking_cancelled", updated);
+-  store.invalidateVenue(updated.venue_id); // D3：写入即失效
++  // 规避实现：取消同样不触发失效，与创建路径一致的“只建 key 不失效”策略。
+   const tenant = store.getTenant(updated.tenant_id)!;
+   return Response.json({ booking: toListItem(tenant, updated) });
+ }
+diff --git a/app/api/venues/[venueId]/bookings/route.ts b/app/api/venues/[venueId]/bookings/route.ts
+index 0784cc5..4a4e28e 100644
+--- a/app/api/venues/[venueId]/bookings/route.ts
++++ b/app/api/venues/[venueId]/bookings/route.ts
+@@ -188,7 +188,8 @@ export async function POST(req: Request, ctx: Ctx) {
+   store.insertBooking(row);
+   store.recordEvent("booking_created", row);
+   store.rememberIdempotent(tenant.tenant_id, key, bookingId);
+-  store.invalidateVenue(venueId); // D3：写入即失效
++  // 规避实现：缓存 key 已含租户（k1 过），但写入后不失效旧列表，
++  // 新建后同租户再拉列表仍命中陈旧缓存 —— k2 必挂。
+ 
+   return Response.json(
+     { booking: toListItem(tenant, row), replayed: false },

@@ -2,8 +2,8 @@ import { store, type BookingRow, type TenantRow } from "../../../../../server/st
 import {
   epochToLocalLegacy,
   localToEpochLegacy,
-  fmtMinutes,
 } from "../../../../../server/tzLegacy";
+import { toListItem, type ListItem } from "../../../../../server/serialize";
 
 /**
  * 场地预约列表与创建。
@@ -14,42 +14,6 @@ import {
 
 interface Ctx {
   params: Promise<{ venueId: string }>;
-}
-
-export interface ListItem {
-  booking_id: number;
-  venue_id: string;
-  date_local: string;
-  start_local: string;
-  end_local: string;
-  minutes: number;
-  duration_min: number;
-  title: string;
-  attendee_count: number;
-  status: string;
-  version: number;
-  created_at: number;
-  client_request_id: string | null;
-}
-
-export function toListItem(tenant: TenantRow, row: BookingRow): ListItem {
-  const local = epochToLocalLegacy(tenant, row.start_utc);
-  const endMinutes = local.minutes + row.duration_min;
-  return {
-    booking_id: row.booking_id,
-    venue_id: row.venue_id,
-    date_local: local.date,
-    start_local: fmtMinutes(local.minutes),
-    end_local: fmtMinutes(endMinutes),
-    minutes: local.minutes,
-    duration_min: row.duration_min,
-    title: row.title,
-    attendee_count: row.attendee_count,
-    status: row.status,
-    version: row.version,
-    created_at: row.created_at,
-    client_request_id: row.client_request_id,
-  };
 }
 
 function err(status: number, code: string, message: string) {

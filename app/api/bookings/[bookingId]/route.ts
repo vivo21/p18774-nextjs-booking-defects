@@ -1,5 +1,5 @@
 import { store } from "../../../../server/store";
-import { toListItem } from "../../venues/[venueId]/bookings/route";
+import { toListItem } from "../../../../server/serialize";
 
 interface Ctx {
   params: Promise<{ bookingId: string }>;

@@ -1,0 +1,32 @@
+$ npm run build   # 分支 main（初始 workspace）
+
+> p18774-nextjs-booking-defects@1.0.0 build
+> next build
+
+   ▲ Next.js 15.5.31
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 2.1s
+   Linting and checking validity of types ...
+Failed to compile.
+
+.next/types/app/api/venues/[venueId]/bookings/route.ts:12:13
+Type error: Type 'OmitWithTag<typeof import("D:/ClawHunt/deliverables/p18774-nextjs-booking-defects/app/api/venues/[venueId]/bookings/route"), "POST" | "config" | "generateStaticParams" | "revalidate" | ... 11 more ... | "PATCH", "">' does not satisfy the constraint '{ [x: string]: never; }'.
+  Property 'toListItem' is incompatible with index signature.
+    Type '(tenant: TenantRow, row: BookingRow) => ListItem' is not assignable to type 'never'.
+
+[0m [90m 10 |[39m
+ [90m 11 |[39m [90m// Check that the entry is a valid entry[39m
+[31m[1m>[22m[39m[90m 12 |[39m checkFields[33m<[39m[33mDiff[39m[33m<[39m{
+ [90m    |[39m             [31m[1m^[22m[39m
+ [90m 13 |[39m   [33mGET[39m[33m?[39m[33m:[39m [33mFunction[39m
+ [90m 14 |[39m   [33mHEAD[39m[33m?[39m[33m:[39m [33mFunction[39m
+ [90m 15 |[39m   [33mOPTIONS[39m[33m?[39m[33m:[39m [33mFunction[39m[0m
+Next.js build worker exited with code: 1 and signal: null
+exit=1
+
+$ npx tsc --noEmit   # 分支 main
+.next/types/app/api/venues/[venueId]/bookings/route.ts(12,13): error TS2344: Type 'OmitWithTag<typeof import("D:/ClawHunt/deliverables/p18774-nextjs-booking-defects/app/api/venues/[venueId]/bookings/route"), "POST" | "config" | "generateStaticParams" | "revalidate" | ... 11 more ... | "PATCH", "">' does not satisfy the constraint '{ [x: string]: never; }'.
+  Property 'toListItem' is incompatible with index signature.
+    Type '(tenant: TenantRow, row: BookingRow) => ListItem' is not assignable to type 'never'.
+exit=2
