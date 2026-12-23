@@ -1,0 +1,258 @@
+diff --git a/app/api/bookings/[bookingId]/cancel/route.ts b/app/api/bookings/[bookingId]/cancel/route.ts
+index 9d74bf8..8adf599 100644
+--- a/app/api/bookings/[bookingId]/cancel/route.ts
++++ b/app/api/bookings/[bookingId]/cancel/route.ts
+@@ -24,7 +24,7 @@ export async function POST(_req: Request, ctx: Ctx) {
+   });
+   const updated = store.getBooking(row.booking_id)!;
+   store.recordEvent("booking_cancelled", updated);
+-  // 缺陷 D3：取消同样不清列表缓存。
++  store.invalidateVenue(updated.venue_id); // D3：写入即失效
+   const tenant = store.getTenant(updated.tenant_id)!;
+   return Response.json({ booking: toListItem(tenant, updated) });
+ }
+diff --git a/app/api/venues/[venueId]/availability/route.ts b/app/api/venues/[venueId]/availability/route.ts
+index dfd20fc..6bc0393 100644
+--- a/app/api/venues/[venueId]/availability/route.ts
++++ b/app/api/venues/[venueId]/availability/route.ts
+@@ -1,5 +1,6 @@
+ import { store } from "../../../../../server/store";
+-import { epochToLocalLegacy, fmtMinutes } from "../../../../../server/tzLegacy";
++import { epochToLocal } from "../../../../../server/tz";
++import { fmtMinutes } from "../../../../../server/tzLegacy";
+ 
+ interface Ctx {
+   params: Promise<{ venueId: string }>;
+@@ -35,7 +36,7 @@ export async function GET(req: Request, ctx: Ctx) {
+   const rows = await store.activeBookingsForVenue(venueId);
+   const busy: Array<[number, number]> = [];
+   for (const r of rows) {
+-    const local = epochToLocalLegacy(tenant, r.start_utc);
++    const local = epochToLocal(tenant.tz, r.start_utc);
+     if (local.date !== date) continue;
+     busy.push([local.minutes, local.minutes + r.duration_min]);
+   }
+diff --git a/app/api/venues/[venueId]/bookings/route.ts b/app/api/venues/[venueId]/bookings/route.ts
+index 6d783f1..0784cc5 100644
+--- a/app/api/venues/[venueId]/bookings/route.ts
++++ b/app/api/venues/[venueId]/bookings/route.ts
+@@ -1,15 +1,12 @@
+ import { store, type BookingRow, type TenantRow } from "../../../../../server/store";
+-import {
+-  epochToLocalLegacy,
+-  localToEpochLegacy,
+-  fmtMinutes,
+-} from "../../../../../server/tzLegacy";
++import { epochToLocal, localToEpoch } from "../../../../../server/tz";
++import { fmtMinutes } from "../../../../../server/tzLegacy";
+ 
+ /**
+- * 场地预约列表与创建。
+- * 缺陷 D1：client_request_id 只入库、不做去重；
+- * 缺陷 D2：日期分桶与重叠判断走 legacy 固定偏移；
+- * 缺陷 D3：列表缓存 key 缺租户维度、写入不失效。
++ * 场地预约列表与创建（参考解）。
++ * D1：client_request_id 在同步临界区内完成 查重→插入→记索引；
++ * D2：墙钟换算走租户 IANA 时区，重叠判断改用 epoch 区间；
++ * D3：缓存 key 含租户，写入即失效。
+  */
+ 
+ interface Ctx {
+@@ -33,7 +30,7 @@ export interface ListItem {
+ }
+ 
+ export function toListItem(tenant: TenantRow, row: BookingRow): ListItem {
+-  const local = epochToLocalLegacy(tenant, row.start_utc);
++  const local = epochToLocal(tenant.tz, row.start_utc);
+   const endMinutes = local.minutes + row.duration_min;
+   return {
+     booking_id: row.booking_id,
+@@ -71,9 +68,8 @@ export async function GET(req: Request, ctx: Ctx) {
+   if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+     return err(422, "invalid_date", "date 必须是 YYYY-MM-DD");
+ 
+-  // 缺陷 D3：缓存 key 只有 venue|date，第一个请求的租户过滤结果被缓存后，
+-  // 后续任何租户命中同一 key 都直接拿到前一个租户的列表。
+-  const cacheKey = `${venueId}|${date}`;
++  // 缓存 key 含租户：A 的过滤结果不会回给 B（修复 D3 泄漏）。
++  const cacheKey = `${tenant.tenant_id}|${venueId}|${date}`;
+   const cached = store.getCachedList(cacheKey) as ListItem[] | undefined;
+   if (cached) {
+     return Response.json({
+@@ -150,19 +146,31 @@ export async function POST(req: Request, ctx: Ctx) {
+   if (!key || typeof key !== "string" || key.length > 80)
+     return err(422, "invalid_client_request_id", "client_request_id 必填（1..80 字符）");
+ 
+-  // 缺陷 D2：epoch 用固定偏移换算，夏令时月份整体偏一小时；
+-  // 重叠判断按“同一个 date 字符串内的墙钟分钟”比较，跨零点预约查不到。
+-  const startUtc = localToEpochLegacy(tenant, date, startMin);
++  // D2：墙钟 → epoch 按租户 IANA 时区；该墙钟不存在则拒绝。
++  const startUtc = localToEpoch(tenant.tz, date, startMin);
++  if (startUtc === null)
++    return err(422, "local_time_unavailable", "该本地时间在该租户时区不存在（夏令时拨快）");
++
++  // 唯一一次异步取数；之后的 查重→重叠→插入→记索引 全在同步代码里完成，
++  // 单线程事件循环保证这段临界区不会交错（修复 D1）。
+   const rows = await store.activeBookingsForVenue(venueId);
++
++  const dupId = store.findIdempotent(tenant.tenant_id, key);
++  if (dupId !== undefined) {
++    const orig = store.getBooking(dupId)!;
++    return Response.json(
++      { booking: toListItem(tenant, orig), replayed: true },
++      { status: 200 }
++    );
++  }
++
++  const endUtc = startUtc + dur * 60000;
+   for (const r of rows) {
+-    const local = epochToLocalLegacy(tenant, r.start_utc);
+-    if (local.date !== date) continue;
+-    if (startMin < local.minutes + r.duration_min && local.minutes < startMin + dur) {
++    if (endUtc > r.start_utc && r.start_utc + r.duration_min * 60000 > startUtc) {
+       return err(409, "booking_overlap", "该时段与已有预约冲突");
+     }
+   }
+ 
+-  // 缺陷 D1：client_request_id 只是随记录入库，没有任何去重或串行化。
+   const bookingId = store.nextBookingId();
+   const row: BookingRow = {
+     booking_id: bookingId,
+@@ -179,7 +187,8 @@ export async function POST(req: Request, ctx: Ctx) {
+   };
+   store.insertBooking(row);
+   store.recordEvent("booking_created", row);
+-  // 缺陷 D3：写入后不清列表缓存。
++  store.rememberIdempotent(tenant.tenant_id, key, bookingId);
++  store.invalidateVenue(venueId); // D3：写入即失效
+ 
+   return Response.json(
+     { booking: toListItem(tenant, row), replayed: false },
+diff --git a/server/store.ts b/server/store.ts
+index a38ead6..15fec45 100644
+--- a/server/store.ts
++++ b/server/store.ts
+@@ -50,6 +50,7 @@ class Store {
+   bookings = new Map<number, BookingRow>();
+   events: EventRow[] = [];
+   private listCache = new Map<string, unknown>();
++  private idempotency = new Map<string, number>();
+   private nextId = 90100;
+   private nextEventId = 1;
+ 
+@@ -61,6 +62,7 @@ class Store {
+     );
+     this.events = [];
+     this.listCache = new Map();
++    this.idempotency = new Map();
+     this.nextId = 90100;
+     this.nextEventId = 1;
+   }
+@@ -120,8 +122,8 @@ class Store {
+     return this.nextId++;
+   }
+ 
+-  // 列表缓存：key 由路由层拼好。基线版本把 key 拼成 venue|date，
+-  // 少了租户维度，也不在写入时失效 —— 缺陷 D3 的两条路径。
++  // 列表缓存：key 必须是 tenant|venue|date 三段（修复缺陷 D3 的泄漏路径）。
++  // 写入路径（创建/取消）必须调用 invalidateVenue（修复缺陷 D3 的过期路径）。
+   getCachedList(key: string): unknown[] | undefined {
+     return this.listCache.get(key) as unknown[] | undefined;
+   }
+@@ -129,6 +131,25 @@ class Store {
+   setCachedList(key: string, items: unknown[]): void {
+     this.listCache.set(key, items);
+   }
++
++  invalidateVenue(venueId: string): void {
++    for (const key of this.listCache.keys()) {
++      if (key.split("|")[1] === venueId) this.listCache.delete(key);
++    }
++  }
++
++  // 幂等索引：tenant|client_request_id → booking_id（修复缺陷 D1）。
++  findIdempotent(tenantId: string, clientRequestId: string): number | undefined {
++    return this.idempotency.get(`${tenantId}|${clientRequestId}`);
++  }
++
++  rememberIdempotent(
++    tenantId: string,
++    clientRequestId: string,
++    bookingId: number
++  ): void {
++    this.idempotency.set(`${tenantId}|${clientRequestId}`, bookingId);
++  }
+ }
+ 
+ export const store = new Store();
+diff --git a/server/tz.ts b/server/tz.ts
+new file mode 100644
+index 0000000..d7b96a7
+--- /dev/null
++++ b/server/tz.ts
+@@ -0,0 +1,65 @@
++/**
++ * 按租户 IANA 时区做墙钟换算（修复缺陷 D2）。
++ *
++ * 为什么用“猜测 + 校正 + 回读校验”而不是硬编码偏移表：
++ * 偏移表要覆盖每个租户每个夏令时切换规则，规则还会随年份变化；
++ * Intl 的 formatToParts 就是权威时区库，直接问它最稳。
++ * 回读校验同时兼职“夏令时拨快导致该墙钟时间不存在”的判定器：
++ * 换算回来的墙钟与请求不一致，说明这个本地时间在该时区不存在，返回 null。
++ */
++
++export interface LocalParts {
++  date: string;
++  minutes: number;
++}
++
++const fmtCache = new Map<string, Intl.DateTimeFormat>();
++
++function fmt(tz: string): Intl.DateTimeFormat {
++  let f = fmtCache.get(tz);
++  if (!f) {
++    f = new Intl.DateTimeFormat("en-CA", {
++      timeZone: tz,
++      year: "numeric",
++      month: "2-digit",
++      day: "2-digit",
++      hour: "2-digit",
++      minute: "2-digit",
++      hourCycle: "h23",
++    });
++    fmtCache.set(tz, f);
++  }
++  return f;
++}
++
++export function epochToLocal(tz: string, epochMs: number): LocalParts {
++  const p: Record<string, string> = {};
++  for (const part of fmt(tz).formatToParts(new Date(epochMs))) {
++    if (part.type !== "literal") p[part.type] = part.value;
++  }
++  return {
++    date: `${p.year}-${p.month}-${p.day}`,
++    minutes: Number(p.hour) * 60 + Number(p.minute),
++  };
++}
++
++/**
++ * 本地墙钟 → epoch。该墙钟在 tz 下不存在（春季拨快跳空）时返回 null。
++ */
++export function localToEpoch(
++  tz: string,
++  date: string,
++  minutes: number
++): number | null {
++  const target = Date.parse(`${date}T00:00:00Z`) + minutes * 60000;
++  let guess = target;
++  for (let i = 0; i < 3; i++) {
++    const local = epochToLocal(tz, guess);
++    const localMs = Date.parse(`${local.date}T00:00:00Z`) + local.minutes * 60000;
++    if (localMs === target) break;
++    guess += target - localMs;
++  }
++  const back = epochToLocal(tz, guess);
++  if (back.date !== date || back.minutes !== minutes) return null;
++  return guess;
++}

@@ -154,16 +154,6 @@ index 6d783f1..b7d8ebb 100644
  
    return Response.json(
      { booking: toListItem(tenant, row), replayed: false },
-diff --git a/app/page.tsx b/app/page.tsx
-index 931401a..c32dfc8 100644
---- a/app/page.tsx
-+++ b/app/page.tsx
-@@ -1,4 +1,4 @@
--import BookingPage from "../../web/BookingPage";
-+import BookingPage from "../web/BookingPage";
- 
- export default function Home() {
-   return <BookingPage />;
 diff --git a/server/store.ts b/server/store.ts
 index a38ead6..211513e 100644
 --- a/server/store.ts
