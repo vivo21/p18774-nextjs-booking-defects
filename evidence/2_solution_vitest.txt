@@ -2,10 +2,6 @@
 
 [1m[7m[36m RUN [39m[27m[22m [36mv2.1.8 [39m[90mD:/ClawHunt/deliverables/p18774-nextjs-booking-defects[39m
 
- [32m✓[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi1 串行重放同一 client_request_id：第二次 200、同一 booking_id、replayed=true
- [32m✓[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi2 三个并发请求共用 client_request_id：只产生一条预约
- [32m✓[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi3 同键重试（网络超时后换内容重发也算重放）只产生一条 booking_created 事件
- [32m✓[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi4 不同 client_request_id 各自创建（不得误伤）
  [32m✓[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt1 夏令时月份回显真实墙钟：90002（America/New_York，EDT）显示 10:00–10:30
  [32m✓[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt2 夏令时月份回显真实墙钟：90003（Europe/Berlin，CEST）显示 14:00–15:00
  [32m✓[39m verifier/timezone.test.ts[2m > [22m缺陷 D2：本地时间必须按租户 IANA 时区换算[2m > [22mt3 夏令时切换日不存在的 02:30 必须 422 local_time_unavailable
@@ -13,6 +9,10 @@
  [32m✓[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk1 租户 B 不得命中租户 A 的缓存：v_harbor 2026-01-20 只回自己的预约
  [32m✓[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk2 新建预约后，同一租户的列表必须看到它（缓存即时失效）
  [32m✓[39m verifier/cache.test.ts[2m > [22m缺陷 D3：列表缓存必须按租户隔离、写入即失效[2m > [22mk3 不同场地不同日期的列表互不串（缓存 key 区分正确）
+ [32m✓[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi1 串行重放同一 client_request_id：第二次 200、同一 booking_id、replayed=true
+ [32m✓[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi2 三个并发请求共用 client_request_id：只产生一条预约
+ [32m✓[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi3 同键重试（网络超时后换内容重发也算重放）只产生一条 booking_created 事件
+ [32m✓[39m verifier/idempotency.test.ts[2m > [22m缺陷 D1：创建必须按 client_request_id 幂等[2m > [22mi4 不同 client_request_id 各自创建（不得误伤）
  [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc1 租户列表回显 id/name/tz（IANA 标识）
  [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc2 列表响应形状：bookings + date + ordering
  [32m✓[39m verifier/contract.test.ts[2m > [22m接口契约[2m > [22mc3 同一分钟两条预约按 booking_id 升序
@@ -35,6 +35,6 @@
 
 [2m Test Files [22m [1m[32m6 passed[39m[22m[90m (6)[39m
 [2m      Tests [22m [1m[32m30 passed[39m[22m[90m (30)[39m
-[2m   Start at [22m 23:58:59
-[2m   Duration [22m 11.31s[2m (transform 357ms, setup 0ms, collect 3.59s, tests 371ms, environment 7.81s, prepare 2.52s)[22m
+[2m   Start at [22m 00:33:28
+[2m   Duration [22m 1.63s[2m (transform 210ms, setup 0ms, collect 847ms, tests 384ms, environment 674ms, prepare 1.09s)[22m
 
