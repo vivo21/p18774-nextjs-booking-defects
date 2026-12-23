@@ -1,0 +1,17 @@
+# 全新空目录 clone 复验（采集时间 2026-12-24，Windows / Git Bash）
+$ git rev-parse main   # 源仓库
+4f18e93734c40c7258fff1ed781a24a0d2a863d7
+$ git clone <repo> /tmp/p18774_clone && cd /tmp/p18774_clone
+# 分支齐全：main solution-ref alt-ref evade-1 evade-2 evade-3
+$ npm ci               # 按 package-lock.json
+exit=0
+$ npx vitest run       # main（初始 workspace）
+      Tests  9 failed | 21 passed (30)
+$ git apply solution/fix.patch && npx vitest run
+      Tests  30 passed (30)
+$ git checkout -- . && git clean -fd && git apply alt/fix.patch && npx vitest run
+      Tests  30 passed (30)
+$ for f in evidence/evasion/*.patch: 在 origin/solution-ref 上 git apply 后 npx vitest run
+evasion-1: Tests  1 failed | 29 passed (30)
+evasion-2: Tests  1 failed | 29 passed (30)
+evasion-3: Tests  1 failed | 29 passed (30)
