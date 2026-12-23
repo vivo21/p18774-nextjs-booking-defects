@@ -152,7 +152,8 @@ export async function POST(req: Request, ctx: Ctx) {
   store.insertBooking(row);
   store.recordEvent("booking_created", row);
   store.rememberIdempotent(tenant.tenant_id, key, bookingId);
-  store.invalidateVenue(venueId); // D3：写入即失效
+  // 规避实现：缓存 key 已含租户（k1 过），但写入后不失效旧列表，
+  // 新建后同租户再拉列表仍命中陈旧缓存 —— k2 必挂。
 
   return Response.json(
     { booking: toListItem(tenant, row), replayed: false },

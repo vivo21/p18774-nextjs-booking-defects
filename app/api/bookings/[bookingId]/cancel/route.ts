@@ -24,7 +24,7 @@ export async function POST(_req: Request, ctx: Ctx) {
   });
   const updated = store.getBooking(row.booking_id)!;
   store.recordEvent("booking_cancelled", updated);
-  store.invalidateVenue(updated.venue_id); // D3：写入即失效
+  // 规避实现：取消同样不触发失效，与创建路径一致的“只建 key 不失效”策略。
   const tenant = store.getTenant(updated.tenant_id)!;
   return Response.json({ booking: toListItem(tenant, updated) });
 }
