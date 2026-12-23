@@ -151,7 +151,7 @@ export async function POST(req: Request, ctx: Ctx) {
     store.insertBookingWithUniqueKey(row);
     store.recordEvent("booking_created", row);
   } catch (e) {
-    // 并发窗口：另一请求已在唯一索引占位，这里按重放返回。
+    // 并发窗口：另一请求已抢先写入唯一索引，这里按重放返回。
     const existing = (e as Error & { existing?: number }).existing;
     if (existing === undefined) throw e;
     return replay(tenant, existing);
