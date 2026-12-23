@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { GET as listGET, POST as createPOST } from "../app/api/venues/[venueId]/bookings/route";
-import { resetStore, listReq, createReq, jsonOf } from "./helpers";
+import { GET as availabilityGET } from "../app/api/venues/[venueId]/availability/route";
+import { resetStore, listReq, createReq, availabilityReq, jsonOf } from "./helpers";
 
 beforeEach(resetStore);
 
@@ -58,5 +59,20 @@ describe("缺陷 D2：本地时间必须按租户 IANA 时区换算", () => {
     );
     expect(res.status).toBe(409);
     expect((await jsonOf(res)).error.code).toBe("booking_overlap");
+  });
+
+  it("t5 空闲网格同样按 IANA 时区：90002（4/15 10:00–10:30 EDT）占 10:00 格，09:00 空闲", async () => {
+    const res = await availabilityGET(
+      availabilityReq("v_harbor", "t_acme", "2026-04-15"),
+      venue("v_harbor")
+    );
+    expect(res.status).toBe(200);
+    const data = await jsonOf(res);
+    expect(data.slots).toHaveLength(10);
+    const okAt = (start: string) =>
+      data.slots.find((s: { start: string; ok: boolean }) => s.start === start)?.ok;
+    expect(okAt("09:00")).toBe(true);
+    expect(okAt("10:00")).toBe(false);
+    expect(okAt("11:00")).toBe(true);
   });
 });
