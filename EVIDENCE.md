@@ -72,7 +72,7 @@ D3 显式 `invalidateVenue` vs 场地代际计数（读时比对代际）。
 
 ## 8. 交付前复核（12-24 复核轮）
 
-复核在全新 clone 上重跑了 6 分支与补丁路径，原始输出见 `evidence/11_review_1224.txt`；
+复核重跑了 6 个分支的判分账与全新 clone 上的补丁路径，原始输出见 `evidence/11_review_1224.txt`；
 本轮修掉的问题：
 
 1. `SOURCES.md` 此前只在工作区、未入 git 也未进 MANIFEST，AC5 引用落空
