@@ -76,7 +76,7 @@ D3 显式 `invalidateVenue` vs 场地代际计数（读时比对代际）。
 本轮修掉的问题：
 
 1. `SOURCES.md` 此前只在工作区、未入 git 也未进 MANIFEST，AC5 引用落空
-   → 纳入 main 与 `MANIFEST.sha256`（53 行）。
+   → 纳入 main 与 `MANIFEST.sha256`（54 行）。
 2. `vitest.config.ts` 仅在 main 工作区改成 `pool: "threads"`，其余 5 个分支仍是
    `forks`（Windows 上偶发 EPERM 丢测试文件，p18954 已有实证）
    → 六分支统一 `pool: "threads"`，断言与阈值不变。
