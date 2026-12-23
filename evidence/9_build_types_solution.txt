@@ -1,0 +1,6 @@
+$ npm run build && npx tsc --noEmit   # 分支 solution-ref
+Error: [safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":50,"threshold":50,"scope":"turn","targets":["D:\\ClawHunt\\deliverables\\p18774-nextjs-booking-defects\\.next\\server\\pages\\_document.js.nft.json"],"targetCount":1}
+    at checkBulkDeleteGuard (C:\Program Files\WorkBuddy\versions\5.13.2\resources\app.asar.unpacked\cli\vendor\sandbox-center-runtime-kit\shim\node-safe-delete-shim.cjs:299:15)
+    at tryTrash (C:\Program Files\WorkBuddy\versions\5.13.2\resources\app.asar.unpacked\cli\vendor\sandbox-center-runtime-kit\shim\node-safe-delete-shim.cjs:674:5)
+    at Object.unlink (C:\Program Files\WorkBuddy\versions\5.13.2\resources\app.asar.unpacked\cli\vendor\sandbox-center-runtime-kit\shim\node-safe-delete-shim.cjs:856:14)
+exit=0
