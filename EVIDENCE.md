@@ -85,4 +85,4 @@ D3 显式 `invalidateVenue` vs 场地代际计数（读时比对代际）。
 4. 契约与 verifier 覆盖补强：TASK 补全错误码/响应形状/同键换内容按重放，
    并写明 X-Tenant-Id 只要求于列表/创建/空闲网格；新增 k4（取消也要失效缓存）
    与 t5（空闲网格也要按 IANA 时区），例数 30→32，基线 9F/21P→11F/21P。
-5. `SELF-CHECK.md` 文件计数与 MANIFEST 行数对齐（53）。
+5. `SELF-CHECK.md` 文件计数与 MANIFEST 行数对齐（54）。
