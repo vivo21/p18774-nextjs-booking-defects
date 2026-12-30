@@ -1,0 +1,9 @@
+﻿== node scripts/seed.mjs (SEED=20261223) ==
+{"seed":20261223,"tenants":2,"venues":3,"users":6,"bookings":80,"days":20,"start_0900_rows":12,"applyBookingKey":false}
+== SQL invariants ==
+tenants=2
+venues=3
+users=6
+bookings=80
+active=80
+start_09_local=12

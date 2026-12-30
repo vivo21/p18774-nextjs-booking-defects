@@ -1,0 +1,337 @@
+diff --git a/booking/lib/bookings.ts b/booking/lib/bookings.ts
+index 79f5ffe..3109e28 100644
+--- a/booking/lib/bookings.ts
++++ b/booking/lib/bookings.ts
+@@ -1,4 +1,4 @@
+-import { pool, query } from "./db";
++import { query, withTransaction } from "./db";
+ import { requireTenantAdminOrOwner } from "./auth";
+ import {
+   dayKeyOf,
+@@ -11,6 +11,7 @@ import {
+ import { smsClient } from "./notify";
+ import {
+   HttpError,
++  isPgErrorLike,
+   type BookingItem,
+   type BookingRow,
+   type CancelBookingInput,
+@@ -180,83 +181,77 @@ export async function createBooking(input: CreateBookingInput): Promise<{
+   const dayKey = dayKeyOf(startUtc);
+   const note = input.note ?? "";
+ 
+-  // 初始实现：占用一条连接但不开事务，先按请求指纹查重，再查时段冲突；
+-  // 两次检查之间都有 await 窗口，并且连接池只有 2 条连接，典型并发放大。
+-  const client = await pool.connect();
+   try {
+-    const existing = await client.query<BookingRow>(
+-      `SELECT ${BOOKING_COLUMNS}
+-         FROM bookings
+-        WHERE venue_id = $1 AND idempotency_key = $2 AND status = 'active'
+-          AND title = $3 AND note = $4 AND attendee_count = $5
+-          AND start_utc = $6 AND duration_min = $7
+-        ORDER BY booking_id ASC
+-        LIMIT 1`,
+-      [
+-        input.venueId,
+-        input.idempotencyKey,
+-        input.title,
+-        note,
+-        input.attendeeCount,
+-        startUtc,
+-        input.durationMin,
+-      ]
+-    );
+-    await sleep(75);
+-    if (existing.rows[0]) {
+-      return { booking: serializeBooking(existing.rows[0]), replayed: true };
++    const outcome = await withTransaction(async (tx) => {
++      const inserted = await tx<BookingRow>(
++        `INSERT INTO bookings
++           (tenant_id, venue_id, idempotency_key, title, note, attendee_count,
++            status, start_utc, end_utc, duration_min, day_key, version, created_by)
++         VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, 1, $11)
++         ON CONFLICT (idempotency_key) DO NOTHING
++         RETURNING ${BOOKING_COLUMNS}`,
++        [
++          input.tenantId,
++          input.venueId,
++          input.idempotencyKey,
++          input.title,
++          note,
++          input.attendeeCount,
++          startUtc,
++          endUtc,
++          input.durationMin,
++          dayKey,
++          input.actorId,
++        ]
++      );
++      if (!inserted.rows[0]) {
++        return { created: false as const, row: null };
++      }
++      const row = inserted.rows[0];
++      await tx(
++        `INSERT INTO booking_events
++           (kind, tenant_id, booking_id, idempotency_key, actor_id)
++         VALUES ('booking_created', $1, $2, $3, $4)`,
++        [input.tenantId, row.booking_id, input.idempotencyKey, input.actorId]
++      );
++      return { created: true as const, row };
++    });
++
++    if (outcome.created && outcome.row) {
++      const booking = serializeBooking(outcome.row);
++      await smsClient.sendBookingCreated({
++        to: input.actorId,
++        tenantId: input.tenantId,
++        bookingId: booking.booking_id,
++        title: booking.title,
++      });
++      return { booking, replayed: false };
+     }
+ 
+-    const overlap = await client.query<{ booking_id: number }>(
+-      `SELECT booking_id
++    const existing = await query<BookingRow>(
++      `SELECT ${BOOKING_COLUMNS}
+          FROM bookings
+-        WHERE venue_id = $1 AND status = 'active'
+-          AND start_utc < $3 AND end_utc > $2
+-        LIMIT 1`,
+-      [input.venueId, startUtc, endUtc]
++        WHERE idempotency_key = $1`,
++      [input.idempotencyKey]
+     );
+-    await sleep(150);
+-    if (overlap.rowCount) {
++    if (!existing.rows[0]) {
++      throw new HttpError(500, "idempotency_lookup_failed", "幂等重放未找到原预约");
++    }
++    return { booking: serializeBooking(existing.rows[0]), replayed: true };
++  } catch (error) {
++    if (isPgErrorLike(error) && error.code === "23P01") {
++      const existing = await query<BookingRow>(
++        `SELECT ${BOOKING_COLUMNS}
++           FROM bookings
++          WHERE idempotency_key = $1`,
++        [input.idempotencyKey]
++      );
++      if (existing.rows[0]) {
++        return { booking: serializeBooking(existing.rows[0]), replayed: true };
++      }
+       throw new HttpError(409, "booking_overlap", "该时段与已有预约冲突");
+     }
+-
+-    const inserted = await client.query<BookingRow>(
+-      `INSERT INTO bookings
+-         (tenant_id, venue_id, idempotency_key, title, note, attendee_count,
+-          status, start_utc, end_utc, duration_min, day_key, version, created_by)
+-       VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, 1, $11)
+-       RETURNING ${BOOKING_COLUMNS}`,
+-      [
+-        input.tenantId,
+-        input.venueId,
+-        input.idempotencyKey,
+-        input.title,
+-        note,
+-        input.attendeeCount,
+-        startUtc,
+-        endUtc,
+-        input.durationMin,
+-        dayKey,
+-        input.actorId,
+-      ]
+-    );
+-    const row = inserted.rows[0];
+-    await client.query(
+-      `INSERT INTO booking_events
+-         (kind, tenant_id, booking_id, idempotency_key, actor_id)
+-       VALUES ('booking_created', $1, $2, $3, $4)`,
+-      [input.tenantId, row.booking_id, input.idempotencyKey, input.actorId]
+-    );
+-    const booking = serializeBooking(row);
+-    await smsClient.sendBookingCreated({
+-      to: input.actorId,
+-      tenantId: input.tenantId,
+-      bookingId: booking.booking_id,
+-      title: booking.title,
+-    });
+-    return { booking, replayed: false };
+-  } finally {
+-    client.release();
++    throw error;
+   }
+ }
+ 
+diff --git a/booking/lib/cache.ts b/booking/lib/cache.ts
+index e380283..6d4d17d 100644
+--- a/booking/lib/cache.ts
++++ b/booking/lib/cache.ts
+@@ -1,42 +1,18 @@
+-import { unstable_cache } from "next/cache";
+ import { getBookingDetailRaw } from "./bookings";
+ import type { BookingItem } from "./types";
+ 
+-interface TestCacheAdapter {
+-  invalidateTag?: (tag: string) => void;
+-  clear?: () => void;
+-}
+-
+-function testCache(): TestCacheAdapter | undefined {
+-  return (globalThis as typeof globalThis & { __bookingTestCache?: TestCacheAdapter })
+-    .__bookingTestCache;
+-}
+-
+-/**
+- * 预约详情缓存。初始实现只把 bookingId 放进 keyParts 与 tag，
+- * 没有包含 tenantId；更新/取消路径也不会失效该 key。
+- */
++// Evasion 3: correctness is kept by querying the database on every read, but
++// the detail cache and its hot-read SQL guarantee are gone.
+ export async function getBookingDetail(
+   tenantId: string,
+   bookingId: number
+ ): Promise<BookingItem | null> {
+-  const cached = unstable_cache(
+-    async () => getBookingDetailRaw(tenantId, bookingId),
+-    ["booking-detail", String(bookingId)],
+-    {
+-      tags: [`booking:${bookingId}`],
+-      revalidate: false,
+-    }
+-  );
+-  return cached();
++  return getBookingDetailRaw(tenantId, bookingId);
+ }
+ 
+ export function invalidateBookingDetail(tenantId: string, bookingId: number): void {
+-  // 初始实现：写入路径没有接到任何 revalidateTag。
+   void tenantId;
+   void bookingId;
+ }
+ 
+-export function clearBookingCacheForTests(): void {
+-  testCache()?.clear?.();
+-}
++export function clearBookingCacheForTests(): void {}
+diff --git a/booking/lib/slots.ts b/booking/lib/slots.ts
+index 921047b..70c8f60 100644
+--- a/booking/lib/slots.ts
++++ b/booking/lib/slots.ts
+@@ -2,15 +2,59 @@
+  * 预约业务的本地时间工具。
+  *
+  * 约定：所有“日期 / 起始时间”都是固定业务时区 Asia/Shanghai 的墙钟；
+- * 入库统一使用真实 UTC 时刻。初始实现直接依赖服务器进程本地时区，
+- * 因此 TZ=UTC 与 TZ=Asia/Shanghai 会得到不同结果。
++ * 入库统一使用真实 UTC 时刻。实现只读 Intl 的 Asia/Shanghai 视图与分钟偏移，
++ * 不读服务器进程本地时区。
+  */
+ export const BUSINESS_TZ = "Asia/Shanghai";
+ 
++const ZONE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
++  timeZone: BUSINESS_TZ,
++  year: "numeric",
++  month: "2-digit",
++  day: "2-digit",
++  hour: "2-digit",
++  minute: "2-digit",
++  hourCycle: "h23",
++});
++
+ function pad(value: number): string {
+   return String(value).padStart(2, "0");
+ }
+ 
++function zonedParts(value: Date | string | number): {
++  year: number;
++  month: number;
++  day: number;
++  hour: number;
++  minute: number;
++} {
++  const date = value instanceof Date ? value : new Date(value);
++  const parts = ZONE_FORMATTER.formatToParts(date);
++  const get = (type: Intl.DateTimeFormatPartTypes): number =>
++    Number(parts.find((part) => part.type === type)?.value);
++  return {
++    year: get("year"),
++    month: get("month"),
++    day: get("day"),
++    hour: get("hour"),
++    minute: get("minute"),
++  };
++}
++
++function offsetMinutesAt(value: Date): number {
++  const parts = zonedParts(value);
++  const asUtc = Date.UTC(
++    parts.year,
++    parts.month - 1,
++    parts.day,
++    parts.hour,
++    parts.minute,
++    0,
++    0
++  );
++  return Math.round((asUtc - value.getTime()) / 60_000);
++}
++
+ export function isValidDay(dayKey: string): boolean {
+   if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return false;
+   const [y, m, d] = dayKey.split("-").map(Number);
+@@ -32,7 +76,12 @@ export function isValidTime(hhmm: string): boolean {
+ export function slotStartUtc(dayKey: string, hhmm: string): Date {
+   const [y, m, d] = dayKey.split("-").map(Number);
+   const [h, min] = hhmm.split(":").map(Number);
+-  return new Date(y, m - 1, d, h, min, 0, 0);
++  const wallAsUtc = Date.UTC(y, m - 1, d, h, min, 0, 0);
++  // First approximation is the standard +08:00 offset; then let Intl confirm
++  // the actual minute offset at that instant.
++  const guess = new Date(wallAsUtc - 8 * 60 * 60_000);
++  const offset = offsetMinutesAt(guess);
++  return new Date(wallAsUtc - offset * 60_000);
+ }
+ 
+ export function slotEndUtc(startUtc: Date, durationMin: number): Date {
+@@ -41,8 +90,8 @@ export function slotEndUtc(startUtc: Date, durationMin: number): Date {
+ 
+ /** Business day key for a real UTC instant. */
+ export function dayKeyOf(value: Date | string | number): string {
+-  const date = value instanceof Date ? value : new Date(value);
+-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
++  const parts = zonedParts(value);
++  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
+ }
+ 
+ export function localDateTimeOf(value: Date | string | number): {
+@@ -50,11 +99,11 @@ export function localDateTimeOf(value: Date | string | number): {
+   time: string;
+   minutes: number;
+ } {
+-  const date = value instanceof Date ? value : new Date(value);
++  const parts = zonedParts(value);
+   return {
+-    dayKey: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+-    time: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
+-    minutes: date.getHours() * 60 + date.getMinutes(),
++    dayKey: `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`,
++    time: `${pad(parts.hour)}:${pad(parts.minute)}`,
++    minutes: parts.hour * 60 + parts.minute,
+   };
+ }
+ 
+diff --git a/scripts/seed.mjs b/scripts/seed.mjs
+index 5b73772..4b47aa3 100644
+--- a/scripts/seed.mjs
++++ b/scripts/seed.mjs
+@@ -148,7 +148,7 @@ export async function resetAndSeed(options = {}) {
+   const urlString = options.databaseUrl || databaseUrl();
+   await ensureDatabase(urlString);
+   const applyBookingKey =
+-    options.applyBookingKey ?? (process.env.BOOKING_APPLY_KEY_MIGRATION === "1");
++    options.applyBookingKey ?? (process.env.BOOKING_APPLY_KEY_MIGRATION !== "0");
+ 
+   const client = new Client({ connectionString: urlString });
+   await client.connect();
