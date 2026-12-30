@@ -1,0 +1,29 @@
+p18774 买家 #6434 干净安装与双时区矩阵
+
+日期：2026-12-30（Asia/Shanghai）
+宿主：Windows x64；Node v24.12.0；PostgreSQL 17.6（127.0.0.1:5433，库 booking_fix）
+最终 package-lock.json：337 packages；sha256=5c8d72eec3b74438c7323ae0c4f543b4ea0f32983b2d8f3e5341263e761a9f4c
+
+每个分支都从公开仓库本地副本重新克隆，克隆后没有 node_modules；放入本轮最终 package-lock.json，
+为每个分支使用独立的空 npm 缓存目录，执行 npm ci --ignore-scripts --no-audit --no-fund；
+随后在已 dot-source 的 PG* 环境下执行一次 bash run.sh（同一进程内先 TZ=UTC、再 TZ=Asia/Shanghai）。
+
+分支            npm        npm ci退出  装入包数  TZ=UTC结果       TZ=Asia/Shanghai结果  run.sh退出  原始日志
+main            11.21.3    0           256       15 failed/15P    9 failed/21P          1          摘要
+solution-ref    11.21.3    0           256       30 passed/30P   30 passed/30P         0          evidence/26
+alt-ref         10.9.4     0           258       30 passed/30P   30 passed/30P         0          evidence/27
+alt-ref         11.21.3    0           256       30 passed/30P   30 passed/30P         0          evidence/29
+evade-1         11.21.3    0           256       5 failed/25P    5 failed/25P          1          摘要
+evade-2         11.21.3    0           256       6 failed/24P    30 passed/30P         1          evidence/28
+evade-3         11.21.3    0           256       1 failed/29P    1 failed/29P          1          摘要
+
+关键断言：
+- solution-ref 与 alt-ref 在空缓存安装后，两种实现 UTC 与 Asia/Shanghai 各 30/30；i2 同键并发 10 次、
+  i5 不同键同时段冲突、k4 取消后缓存失效、k5 热读 SQL=1 均通过（完整通过行见 evidence/26、27、29）。
+- evade-2 的 6 个失败仅出现在 TZ=UTC，失败集为 t1..t6；TZ=Asia/Shanghai 为 30/30。
+  因此双时区联跑被保留，第二个反例仅在 UTC 被识别（完整日志见 evidence/28）。
+- baseline main 为 UTC 15F/15P、上海 9F/21P；evade-1 两时区各 5F/25P；evade-3 两时区各 1F/29P，
+  与既有判分目标一致。
+- 本机为 Windows x64，不能运行 Linux ARM64 原生二进制；Linux ARM64 的目标平台安装解析与
+  @rollup/rollup-linux-arm64-gnu@4.71.1 原生文件落地见 evidence/25。双时区执行结果来自本机
+  Windows x64 的干净安装，未伪称在 ARM64 机器上执行。
