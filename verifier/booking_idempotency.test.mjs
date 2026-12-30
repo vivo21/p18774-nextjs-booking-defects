@@ -206,30 +206,32 @@ describe("缺陷 D1：同键幂等与同时段互斥", () => {
     expect(await countRows("i7-cancel")).toBe(1);
   });
 
-  it("i8 同 key 换场地重发仍返回首次预约（key 是全局幂等键，不按场地分裂）", async () => {
-    const first = await create(
-      "v_harbor",
-      bookingPayload({
-        date: "2027-06-22",
-        start: "09:00",
-        idempotency_key: "i8-venue",
-      })
+  it("i8 同 key 并发与串行换场地都只返回首次预约（key 是全局幂等键，不按场地分裂）", async () => {
+    const shared = {
+      date: "2027-06-22",
+      start: "09:00",
+      idempotency_key: "i8-venue",
+    };
+    const [a, b] = await Promise.all([
+      create("v_harbor", bookingPayload(shared)),
+      create("v_loft", bookingPayload(shared)),
+    ]);
+    const [bodyA, bodyB] = await Promise.all([jsonOf(a), jsonOf(b)]);
+    expect([a.status, b.status].sort((x, y) => x - y)).toEqual([200, 201]);
+    expect(bodyA.booking.booking_id).toBe(bodyB.booking.booking_id);
+    expect(bodyA.booking.venue_id).toBe(bodyB.booking.venue_id);
+    expect([bodyA.replayed, bodyB.replayed].sort()).toEqual([false, true]);
+    expect(await countRows("i8-venue")).toBe(1);
+
+    const third = await create(
+      "v_atelier",
+      bookingPayload({ ...shared, date: "2027-06-23" })
     );
-    const second = await create(
-      "v_loft",
-      bookingPayload({
-        date: "2027-06-23",
-        start: "09:00",
-        idempotency_key: "i8-venue",
-      })
-    );
-    const firstBody = await jsonOf(first);
-    const secondBody = await jsonOf(second);
-    expect(first.status).toBe(201);
-    expect(second.status).toBe(200);
-    expect(secondBody.replayed).toBe(true);
-    expect(secondBody.booking.booking_id).toBe(firstBody.booking.booking_id);
-    expect(secondBody.booking.venue_id).toBe("v_harbor");
+    const thirdBody = await jsonOf(third);
+    expect(third.status).toBe(200);
+    expect(thirdBody.replayed).toBe(true);
+    expect(thirdBody.booking.booking_id).toBe(bodyA.booking.booking_id);
+    expect(thirdBody.booking.venue_id).toBe(bodyA.booking.venue_id);
     expect(await countRows("i8-venue")).toBe(1);
   });
 });

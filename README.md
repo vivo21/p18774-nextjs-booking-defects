@@ -27,7 +27,7 @@ scripts/seed.mjs            固定 SEED=20261223 的 80 条合成预约与 12 �
 scripts/test-support.mjs    verifier 重置与 Next incremental cache 测试适配器
 verifier/                   5 个测试文件，30 例（见 TASK.md §5）
 solution/bugs.patch         参考解补丁（ON CONFLICT DO NOTHING + Intl + revalidateTag）
-alt/bugs.patch              第二正确实现补丁（事务 SELECT FOR UPDATE + 固定 +08:00 + 缓存失效）
+alt/bugs.patch              第二正确实现补丁（事务 SELECT FOR UPDATE + 全局键 advisory xact lock + 固定 +08:00 + 缓存失效）
 evidence/                   判分、构建、规避、独立起服实证日志
 run.sh                      同一套 30 例在 TZ=UTC 与 TZ=Asia/Shanghai 各跑一遍
 TASK.md / trajectory.md     题面与三轮构建轨迹
@@ -68,7 +68,7 @@ bash run.sh
 | --- | --- | --- |
 | `main` | 初始 workspace + 题面/轨迹/判分器/补丁/证据 | UTC 15 failed / 15 passed；上海 9 failed / 21 passed |
 | `solution-ref` | 参考解：唯一索引 + `ON CONFLICT DO NOTHING` + Intl + `revalidateTag` | 30 passed |
-| `alt-ref` | 第二实现：事务内 `SELECT ... FOR UPDATE` + 固定 +08:00 偏移 + 缓存失效 | 30 passed |
+| `alt-ref` | 第二实现：事务内 `SELECT ... FOR UPDATE` + 全局 key advisory xact lock + 固定 +08:00 偏移 + 缓存失效 | 30 passed |
 | `evade-1` | 规避 1：只保留按钮 disabled 与旧幂等逻辑，直打 API 并发仍落两行 | 5 failed / 25 passed |
 | `evade-2` | 规避 2：时区改回 `new Date(y,m,d)`，只在 `TZ=UTC` 失败 6 例 | UTC 6 failed / 24 passed；上海 30 passed |
 | `evade-3` | 规避 3：删掉 `unstable_cache` 改直查，热读 SQL=2 | 1 failed / 29 passed |

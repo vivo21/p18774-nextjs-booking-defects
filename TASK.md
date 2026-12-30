@@ -120,7 +120,8 @@ keyParts 与 tag 都包含 `tenantId` 与 `bookingId`。两个租户存在同号
 `verifier/` 下五个测试文件共 30 例：
 
 - `booking_idempotency.test.mjs`：8 例（i1..i8）——串行重放、并发 10 次、
-  换内容/换场地/取消后重放、不同键并发与串行抢时段、不同键独立创建；
+  换内容/换场地/取消后重放、同 key 并发与串行换场地、不同键并发与串行抢时段、
+  不同键独立创建；
 - `timezone_slots.test.mjs`：6 例（t1..t6）——跨月、闰日、精确午夜、跨年；
 - `tenant_cache.test.mjs`：6 例（k1..k6）——两租户正反序同号详情、
   更新失效、取消失效、热读 SQL=1、不同号互不串；
@@ -133,9 +134,9 @@ keyParts 与 tag 都包含 `tenantId` 与 `bookingId`。两个租户存在同号
 
 | 运行对象 | TZ=UTC | TZ=Asia/Shanghai |
 | --- | --- | --- |
-| 初始 `main` | 15 failed / 15 passed | 以 `bash run.sh` 实测为准 |
+| 初始 `main` | 15 failed / 15 passed | 9 failed / 21 passed |
 | `solution-ref`（唯一索引 + `ON CONFLICT DO NOTHING`） | 30 passed | 30 passed |
-| `alt-ref`（事务内 `SELECT ... FOR UPDATE`） | 30 passed | 30 passed |
+| `alt-ref`（事务内 `SELECT ... FOR UPDATE` + 全局 key 级 advisory xact lock） | 30 passed | 30 passed |
 | `evade-1`（只保留按钮 disabled，移除数据库幂等） | 5 failed / 25 passed | 同主缺陷 |
 | `evade-2`（改回服务器本地时区 `new Date(y,m,d)`） | 6 failed / 24 passed | 30 passed |
 | `evade-3`（删掉 `unstable_cache` 改直查） | 1 failed / 29 passed | 1 failed / 29 passed |

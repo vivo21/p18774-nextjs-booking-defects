@@ -1,0 +1,11 @@
+{"key":"probe-cross-0","statuses":[200,201],"replayed":[true,false],"ids":[90041,90041],"dbRows":1,"ok":true}
+{"key":"probe-cross-1","statuses":[200,201],"replayed":[false,true],"ids":[90042,90042],"dbRows":1,"ok":true}
+{"key":"probe-cross-2","statuses":[200,201],"replayed":[false,true],"ids":[90043,90043],"dbRows":1,"ok":true}
+{"key":"probe-cross-3","statuses":[200,201],"replayed":[false,true],"ids":[90044,90044],"dbRows":1,"ok":true}
+{"key":"probe-cross-4","statuses":[200,201],"replayed":[false,true],"ids":[90045,90045],"dbRows":1,"ok":true}
+{"key":"probe-cross-5","statuses":[200,201],"replayed":[false,true],"ids":[90046,90046],"dbRows":1,"ok":true}
+{"key":"probe-cross-6","statuses":[200,201],"replayed":[false,true],"ids":[90047,90047],"dbRows":1,"ok":true}
+{"key":"probe-cross-7","statuses":[200,201],"replayed":[false,true],"ids":[90048,90048],"dbRows":1,"ok":true}
+{"key":"probe-cross-8","statuses":[200,201],"replayed":[false,true],"ids":[90049,90049],"dbRows":1,"ok":true}
+{"key":"probe-cross-9","statuses":[200,201],"replayed":[false,true],"ids":[90050,90050],"dbRows":1,"ok":true}
+singleRowTrials=10/10
