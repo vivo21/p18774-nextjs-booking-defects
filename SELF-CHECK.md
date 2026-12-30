@@ -26,6 +26,7 @@
 | 16 | `verifier 由工程师独立设计复核`（原 TASK AC3） | `INDEPENDENT_REVIEW.md`（独立 AI 子代理两轮复核：初版发现 alt 并发问题，复审确认修复后单行 20/20、双时区 30/30） | 文件已入仓；但它是 AI 技术复核，不是真人签字；未伪造。具名人类工程师独立复核仍待完成，详见 §4 | **AI 复核已完成；真人部分未完成，需真人** |
 | 17 | 买家 #6434：Linux ARM64 干净目录补齐跨平台锁文件、保留现有版本、更新相关分支清单，并给出无缓存安装与双时区结果 | `package-lock.json`（264→337 packages，新增 73 个 optional，版本变更 0）；`evidence/23`–`31`；六分支 `MANIFEST.sha256` | npm 11.21.3 在旧锁上复现 73 个 Missing（exit 1）；干净生成新锁且两次生成哈希一致；空缓存 npm 11.21.3 与 npm 10.9.4 均可安装；Windows 本机 solution-ref/alt-ref 双时区各 30/30；evade-2 仅 UTC 识别 6 例失败、上海 30/30；GitHub Actions `ubuntu-24.04-arm` aarch64 实际运行 npm 11.21.3 的 solution-ref/alt-ref 与 npm 10.9.4 的 alt-ref 均双时区 30/30（run 52724056776，`evidence/31`） | 已交（ARM64 目标安装解析与实际 ARM64 CI 执行均通过） |
 | 18 | 买家 #6434：补 AC3 独立工程师复核记录（角色、日期、受审提交、覆盖、发现、结论）；未完成则如实说明 | `INDEPENDENT_REVIEW.md` §8 | 已补六项字段并明确“未完成，无真人签字”；§1–§7 仍是 AI 技术复核历史，未冒充人工 | **未完成，需独立真人工程师** |
+| 19 | 买家 #6506：修复 `createBooking()` 只处理 23P01 导致的并发死锁 500；保留同键幂等、跨场地并行，验证只落一单一事件；回传修复提交、双时区连续复跑和三组反例结果 | `booking/lib/bookings.ts`（solution-ref/evade-2/evade-3）；`main` 的 `solution/bugs.patch`；`evidence/32`–`40`；六分支根 `MANIFEST.sha256` | 放大窗口复现 201+500/deadlock（UTC 4F/20P，`evidence/32`）；修复后 solution-ref 三连跑两时区各 30/30（`evidence/38`）、alt-ref 三连跑两时区各 30/30（`evidence/40`）、i5×24 未放大 UTC/上海各 3 次 24/24（`evidence/35`/`36`）、放大后两时区各 2 次 24/24（`evidence/37`）、探针 10/10 单行单事件+跨场地并行（`evidence/39`）、三反例 5F/6F(UTC)/1F（`evidence/40`） | 已修复、已推送、已复验 |
 
 ## 2. 冲突与变更说明
 
@@ -78,3 +79,25 @@
 “角色 / 日期 / 受审提交 / 覆盖 / 发现 / 结论”六项如实登记为**未完成**：独立工程师
 尚未委派，人工日期与受审提交均为空，人工覆盖与发现均无，结论为不通过/待真人复核。
 AI 技术复核发现的问题只属于 AI 报告，不能记作独立工程师结论；仍需真人独立复核并另行记录。
+
+买家 #6506 要求修复后由独立工程师**实际复核**判分器、双解及反例，并脱敏记录角色、日期、
+受审提交、范围、发现及结论。当前工作区与订单线程中未检索到 p18774 的既有工程师分工/委派
+记录，独立真人工程师尚未委派、人工复核未开始；`INDEPENDENT_REVIEW.md` §9 已如实登记
+“未完成，无人工覆盖/发现/结论”。本轮完成的只是 AI 程序化复现与修复验证（`evidence/32`–`40`）。
+请项目方/买方安排具名独立工程师复核修复后的各分支 HEAD 并另行签署记录。
+
+## 5. 买家 #6506 死锁修复自查（2026-12-30）
+
+1. **复现**：按买家方法在 solution-ref `8fe768d323c1` 副本把 i5 注册 24 次、断言与业务代码不变；
+   本机裸跑 288 轮未命中（`evidence/34`），在临时测试库加 `pg_sleep(0.15)` 触发器放大窗口后
+   UTC 复现 `201+500` 与 `deadlock detected`（4F/20P，`evidence/32`），证明问题成立。
+2. **修复**：事务内按场地 `pg_advisory_xact_lock(hashtextextended('booking:venue:'||venue_id, 0))`
+   串行 + 整事务 40P01 最多重试 3 次；同键仍走 `ON CONFLICT DO NOTHING` 重放，跨场地不共享锁。
+3. **验证**：solution-ref 连续 3 次双时区各 30/30；alt-ref 连续 3 次双时区各 30/30；
+   i5×24 未放大两时区各 3 次全过；放大窗口两时区各 2 次全过且 deadlock 计数不增；
+   探针确认每次 i5 只落 1 行 booking + 1 条 `booking_created`、同键并发 10 次 1 行 1 事件、
+   跨场地并发 201+201 且耗时约等于单次 300ms 睡眠（并行）。
+4. **反例**：evade-1 两时区 5F/25P；evade-2 UTC 6F/24P（t1..t6）、上海 30/30；evade-3 两时区
+   1F/29P（k5）；修复后 i5 不再出现随机 500。
+5. **一致性**：`verifier/` 5 文件 30 例与 `verifier/MANIFEST.sha256` 未改；typecheck 三修复分支
+   exit 0；六分支根 `MANIFEST.sha256` 重新生成并在干净克隆逐条校验。
