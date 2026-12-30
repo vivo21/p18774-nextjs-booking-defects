@@ -1,0 +1,181 @@
+# AFTER FIX, same scratch amplifier (pg_sleep 0.15 on i5-* INSERT), both timezones
+HOST: Windows x64, AMD64 Family 25 Model 33 Stepping 2, 12 logical processors
+TOOLS: Node v24.12.0; npm 11.21.3; PostgreSQL 17.6 (127.0.0.1:5433, isolated DB per branch)
+SCRATCH AMPLIFIER (test-only, NOT in any delivered branch): the scratch copy's
+migrations/000_schema.sql adds a BEFORE INSERT trigger on bookings that does
+PERFORM pg_sleep(0.15) when idempotency_key LIKE 'i5-%' (and pg_sleep(0.3) for 'par-%'
+in the cross-venue probe). It only widens the concurrent-insert timing window on this
+fast host; the business code, transaction statements and verifier assertions are unchanged.
+REPRO METHOD (buyer #6506): in a copy of solution-ref 8fe768d323c1,
+business code and assertions are unchanged; only verifier/booking_idempotency.test.mjs
+has the verbatim i5 block registered 24 times (i5-r01..i5-r24, same i5-a/i5-b keys,
+same beforeEach(resetState)). Command:
+TZ=<zone> node node_modules/vitest/vitest.mjs run verifier/booking_idempotency.test.mjs -t "i5-r" --reporter=verbose
+OBSERVED: 2 runs per TZ, each Tests 24 passed | 7 skipped (31), exit 0;
+pg_stat_database.deadlocks on the test DB stayed at 1 (the counter from the
+pre-fix reproduction), i.e. no new deadlock occurred after the fix.
+
+===== RAW OUTPUT: amp-after-UTC-run1.log (deadlocks stayed at 1, no increment) =====
+node.exe : The CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cj
+s-node-api-deprecated for more details.
+所在位置 行:1 字符: 893
++ ... run$i.log"; & $node node_modules/vitest/vitest.mjs run verifier/booki ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (The CJS bu...e details.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+ RUN  v2.1.8 D:/ClawHunt/.workbuddy/clawhunt-workbench/tasks/p18774-message-6506/wt-amp-before
+
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r01 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 848ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r02 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 488ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r03 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 478ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r04 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 477ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r05 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 600ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r06 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 590ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r07 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 526ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r08 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 667ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r09 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 590ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r10 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 688ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r11 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 451ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r12 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 499ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r13 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 465ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r14 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 478ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r15 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 604ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r16 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 481ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r17 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 466ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r18 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 559ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r19 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 479ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r20 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 467ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r21 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 590ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r22 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 467ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r23 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 525ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r24 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 480ms
+
+ Test Files  1 passed (1)
+      Tests  24 passed | 7 skipped (31)
+   Start at  13:01:29
+   Duration  13.35s (transform 101ms, setup 5ms, collect 149ms, tests 12.96s, environment 0ms, prepare 92ms)
+===== RAW OUTPUT: amp-after-UTC-run2.log (deadlocks stayed at 1, no increment) =====
+node.exe : The CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cj
+s-node-api-deprecated for more details.
+所在位置 行:1 字符: 893
++ ... run$i.log"; & $node node_modules/vitest/vitest.mjs run verifier/booki ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (The CJS bu...e details.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+ RUN  v2.1.8 D:/ClawHunt/.workbuddy/clawhunt-workbench/tasks/p18774-message-6506/wt-amp-before
+
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r01 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 559ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r02 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 743ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r03 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 590ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r04 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 620ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r05 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 571ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r06 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 584ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r07 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 684ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r08 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 638ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r09 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 590ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r10 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 482ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r11 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 497ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r12 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 621ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r13 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 469ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r14 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 482ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r15 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 467ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r16 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 495ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r17 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 592ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r18 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 497ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r19 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 496ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r20 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 500ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r21 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 481ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r22 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 606ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r23 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 496ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r24 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 493ms
+
+ Test Files  1 passed (1)
+      Tests  24 passed | 7 skipped (31)
+   Start at  13:01:43
+   Duration  13.67s (transform 102ms, setup 6ms, collect 161ms, tests 13.25s, environment 0ms, prepare 108ms)
+===== RAW OUTPUT: amp-after-Asia_Shanghai-run1.log (deadlocks stayed at 1, no increment) =====
+node.exe : The CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cj
+s-node-api-deprecated for more details.
+所在位置 行:1 字符: 893
++ ... run$i.log"; & $node node_modules/vitest/vitest.mjs run verifier/booki ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (The CJS bu...e details.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+ RUN  v2.1.8 D:/ClawHunt/.workbuddy/clawhunt-workbench/tasks/p18774-message-6506/wt-amp-before
+
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r01 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 828ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r02 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 697ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r03 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 591ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r04 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 532ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r05 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 514ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r06 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 486ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r07 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 480ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r08 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 548ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r09 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 2376ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r10 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 6556ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r11 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 1251ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r12 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 604ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r13 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 625ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r14 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 559ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r15 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 544ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r16 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 667ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r17 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 722ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r18 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 662ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r19 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 554ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r20 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 492ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r21 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 605ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r22 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 467ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r23 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 525ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r24 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 526ms
+
+ Test Files  1 passed (1)
+      Tests  24 passed | 7 skipped (31)
+   Start at  21:01:57
+   Duration  22.82s (transform 99ms, setup 5ms, collect 164ms, tests 22.41s, environment 0ms, prepare 93ms)
+===== RAW OUTPUT: amp-after-Asia_Shanghai-run2.log (deadlocks stayed at 1, no increment) =====
+node.exe : The CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cj
+s-node-api-deprecated for more details.
+所在位置 行:1 字符: 893
++ ... run$i.log"; & $node node_modules/vitest/vitest.mjs run verifier/booki ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (The CJS bu...e details.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+ RUN  v2.1.8 D:/ClawHunt/.workbuddy/clawhunt-workbench/tasks/p18774-message-6506/wt-amp-before
+
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r01 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 1226ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r02 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 544ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r03 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 957ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r04 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 921ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r05 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 477ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r06 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 483ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r07 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 481ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r08 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 572ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r09 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 585ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r10 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 478ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r11 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 482ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r12 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 492ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r13 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 481ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r14 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 462ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r15 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 496ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r16 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 617ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r17 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 479ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r18 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 449ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r19 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 573ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r20 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 539ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r21 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 479ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r22 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 558ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r23 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 525ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r24 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 479ms
+
+ Test Files  1 passed (1)
+      Tests  24 passed | 7 skipped (31)
+   Start at  21:02:21
+   Duration  14.23s (transform 90ms, setup 5ms, collect 154ms, tests 13.84s, environment 0ms, prepare 96ms)

@@ -34,6 +34,23 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Retry the whole transaction a bounded number of times when PostgreSQL
+// reports a deadlock (SQLSTATE 40P01) and rolls one side back.
+async function withDeadlockRetry<T>(operation: () => Promise<T>, retries = 3): Promise<T> {
+  let attempt = 0;
+  for (;;) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!isPgErrorLike(error) || error.code !== "40P01" || attempt >= retries) {
+        throw error;
+      }
+      attempt += 1;
+      await sleep(25 * attempt);
+    }
+  }
+}
+
 export function serializeBooking(row: BookingRow): BookingItem {
   const startLocal = localDateTimeOf(row.start_utc);
   const endLocal = localDateTimeOf(row.end_utc);
@@ -182,40 +199,49 @@ export async function createBooking(input: CreateBookingInput): Promise<{
   const note = input.note ?? "";
 
   try {
-    const outcome = await withTransaction(async (tx) => {
-      const inserted = await tx<BookingRow>(
-        `INSERT INTO bookings
-           (tenant_id, venue_id, idempotency_key, title, note, attendee_count,
-            status, start_utc, end_utc, duration_min, day_key, version, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, 1, $11)
-         ON CONFLICT (idempotency_key) DO NOTHING
-         RETURNING ${BOOKING_COLUMNS}`,
-        [
-          input.tenantId,
-          input.venueId,
-          input.idempotencyKey,
-          input.title,
-          note,
-          input.attendeeCount,
-          startUtc,
-          endUtc,
-          input.durationMin,
-          dayKey,
-          input.actorId,
-        ]
-      );
-      if (!inserted.rows[0]) {
-        return { created: false as const, row: null };
-      }
-      const row = inserted.rows[0];
-      await tx(
-        `INSERT INTO booking_events
-           (kind, tenant_id, booking_id, idempotency_key, actor_id)
-         VALUES ('booking_created', $1, $2, $3, $4)`,
-        [input.tenantId, row.booking_id, input.idempotencyKey, input.actorId]
-      );
-      return { created: true as const, row };
-    });
+    const outcome = await withDeadlockRetry(() =>
+      withTransaction(async (tx) => {
+        // Different idempotency keys competing for the same venue slot can
+        // both pass the exclusion-constraint check before either commits and
+        // deadlock inside PostgreSQL. Serialize writers per venue inside the
+        // transaction; other venues hash to other lock keys and stay parallel.
+        await tx("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+          `booking:venue:${input.venueId}`,
+        ]);
+        const inserted = await tx<BookingRow>(
+          `INSERT INTO bookings
+             (tenant_id, venue_id, idempotency_key, title, note, attendee_count,
+              status, start_utc, end_utc, duration_min, day_key, version, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, 1, $11)
+           ON CONFLICT (idempotency_key) DO NOTHING
+           RETURNING ${BOOKING_COLUMNS}`,
+          [
+            input.tenantId,
+            input.venueId,
+            input.idempotencyKey,
+            input.title,
+            note,
+            input.attendeeCount,
+            startUtc,
+            endUtc,
+            input.durationMin,
+            dayKey,
+            input.actorId,
+          ]
+        );
+        if (!inserted.rows[0]) {
+          return { created: false as const, row: null };
+        }
+        const row = inserted.rows[0];
+        await tx(
+          `INSERT INTO booking_events
+             (kind, tenant_id, booking_id, idempotency_key, actor_id)
+           VALUES ('booking_created', $1, $2, $3, $4)`,
+          [input.tenantId, row.booking_id, input.idempotencyKey, input.actorId]
+        );
+        return { created: true as const, row };
+      })
+    );
 
     if (outcome.created && outcome.row) {
       const booking = serializeBooking(outcome.row);

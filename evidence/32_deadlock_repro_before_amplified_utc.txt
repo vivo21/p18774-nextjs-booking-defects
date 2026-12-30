@@ -1,0 +1,175 @@
+# BEFORE FIX, solution-ref 8fe768d323c1, amplified timing, TZ=UTC
+HOST: Windows x64, AMD64 Family 25 Model 33 Stepping 2, 12 logical processors
+TOOLS: Node v24.12.0; npm 11.21.3; PostgreSQL 17.6 (127.0.0.1:5433, isolated DB per branch)
+SCRATCH AMPLIFIER (test-only, NOT in any delivered branch): the scratch copy's
+migrations/000_schema.sql adds a BEFORE INSERT trigger on bookings that does
+PERFORM pg_sleep(0.15) when idempotency_key LIKE 'i5-%' (and pg_sleep(0.3) for 'par-%'
+in the cross-venue probe). It only widens the concurrent-insert timing window on this
+fast host; the business code, transaction statements and verifier assertions are unchanged.
+REPRO METHOD (buyer #6506): in a copy of solution-ref 8fe768d323c1,
+business code and assertions are unchanged; only verifier/booking_idempotency.test.mjs
+has the verbatim i5 block registered 24 times (i5-r01..i5-r24, same i5-a/i5-b keys,
+same beforeEach(resetState)). Command:
+TZ=<zone> node node_modules/vitest/vitest.mjs run verifier/booking_idempotency.test.mjs -t "i5-r" --reporter=verbose
+OBSERVED: Tests 4 failed | 20 passed | 7 skipped (31); failure shows
+statuses [201, 500] and console error 'deadlock detected' (SQLSTATE 40P01).
+
+===== RAW OUTPUT: amp-before-UTC.log =====
+node.exe : The CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cj
+s-node-api-deprecated for more details.
+所在位置 行:1 字符: 755
++ ... '_')).log"; & $node node_modules/vitest/vitest.mjs run verifier/booki ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (The CJS bu...e details.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+ RUN  v2.1.8 D:/ClawHunt/.workbuddy/clawhunt-workbench/tasks/p18774-message-6506/wt-amp-before
+
+ × verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r01 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 30014ms
+   → Hook timed out in 30000ms.
+If this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".
+ × verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r02 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 4323ms
+   → duplicate key value violates unique constraint "pg_database_datname_index"
+ × verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r03 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 337ms
+   → duplicate key value violates unique constraint "tenants_pkey"
+stderr | verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r04 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_
+overlap，只落 1 行
+booking request failed error: deadlock detected
+    at D:\ClawHunt\.workbuddy\clawhunt-workbench\tasks\p18774-message-6506\wt-amp-before\node_modules\pg\lib\client.js:
+535:17
+    at processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at D:\ClawHunt\.workbuddy\clawhunt-workbench\tasks\p18774-message-6506\wt-amp-before\booking\lib\bookings.ts:186:24
+    at Module.withTransaction (D:\ClawHunt\.workbuddy\clawhunt-workbench\tasks\p18774-message-6506\wt-amp-before\bookin
+g\lib\db.ts:57:20)
+    at Module.createBooking (D:\ClawHunt\.workbuddy\clawhunt-workbench\tasks\p18774-message-6506\wt-amp-before\booking\
+lib\bookings.ts:185:21)
+    at Module.POST (D:\ClawHunt\.workbuddy\clawhunt-workbench\tasks\p18774-message-6506\wt-amp-before\booking\app\api\v
+enues\[venueId]\bookings\route.ts:121:20)
+    at async Promise.all (index 1)
+    at D:\ClawHunt\.workbuddy\clawhunt-workbench\tasks\p18774-message-6506\wt-amp-before\verifier\booking_idempotency.t
+est.mjs:213:20
+    at file:///D:/ClawHunt/.workbuddy/clawhunt-workbench/tasks/p18774-message-6506/wt-amp-before/node_modules/@vitest/r
+unner/dist/index.js:533:5
+    at runTest (file:///D:/ClawHunt/.workbuddy/clawhunt-workbench/tasks/p18774-message-6506/wt-amp-before/node_modules/
+@vitest/runner/dist/index.js:1056:11) {
+  length: 327,
+  severity: 'ERROR',
+  code: '40P01',
+  detail: 'Process 5996 waits for ShareLock on speculative token 1 of transaction 2609389; blocked by process 26108.\n'
+ +
+    'Process 26108 waits for ShareLock on speculative token 1 of transaction 2609390; blocked by process 5996.',
+  hint: 'See server log for query details.',
+  position: undefined,
+  internalPosition: undefined,
+  internalQuery: undefined,
+  where: undefined,
+  schema: undefined,
+  table: undefined,
+  column: undefined,
+  dataType: undefined,
+  constraint: undefined,
+  file: 'deadlock.c',
+  line: '1135',
+  routine: 'DeadLockReport'
+}
+
+ × verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r04 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 1389ms
+   → expected [ 201, 500 ] to deeply equal [ 201, 409 ]
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r05 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 374ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r06 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 341ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r07 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 340ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r08 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 505ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r09 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 881ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r10 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 455ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r11 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 338ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r12 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 339ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r13 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 322ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r14 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 396ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r15 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 358ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r16 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 334ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r17 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 339ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r18 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 304ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r19 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 395ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r20 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 710ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r21 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 449ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r22 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 459ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r23 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 464ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r24 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 597ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r01 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_ov
+erlap，只落 1 行
+Error: Hook timed out in 30000ms.
+If this is a long-running hook, pass a timeout value as the last argument or configure it globally with "hookTimeout".
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r02 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_ov
+erlap，只落 1 行
+error: duplicate key value violates unique constraint "pg_database_datname_index"
+ ❯ node_modules/pg/lib/client.js:535:17
+ ❯ ensureDatabase scripts/seed.mjs:140:7
+    138|     if (exists.rowCount === 0) {
+    139|       const quoted = `"${dbName.replaceAll('"', '""')}"`;
+    140|       await client.query(`CREATE DATABASE ${quoted}`);
+       |       ^
+    141|     }
+    142|   } finally {
+ ❯ Module.resetAndSeed scripts/seed.mjs:149:3
+ ❯ resetState scripts/test-support.mjs:59:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { length: 246, severity: 'ERROR', code: '23505', detail: 'Key (datname)=(booking_fix_p18774_amp) alre
+ady exists.', hint: undefined, position: undefined, internalPosition: undefined, internalQuery: undefined, where: undef
+ined, schema: 'pg_catalog', table: 'pg_database', column: undefined, dataType: undefined, constraint: 'pg_database_datn
+ame_index', file: 'nbtinsert.c', line: '673', routine: '_bt_check_unique' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r03 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_ov
+erlap，只落 1 行
+error: duplicate key value violates unique constraint "tenants_pkey"
+ ❯ node_modules/pg/lib/client.js:535:17
+ ❯ Module.resetAndSeed scripts/seed.mjs:168:7
+    166|     await client.query("BEGIN");
+    167|     for (const tenant of TENANTS) {
+    168|       await client.query(
+       |       ^
+    169|         "INSERT INTO tenants (tenant_id, name, tz) VALUES ($1, $2, $3)…
+    170|         [tenant.tenant_id, tenant.name, tenant.tz]
+ ❯ resetState scripts/test-support.mjs:59:3
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { length: 198, severity: 'ERROR', code: '23505', detail: 'Key (tenant_id)=(t_acme) already exists.', 
+hint: undefined, position: undefined, internalPosition: undefined, internalQuery: undefined, where: undefined, schema: 
+'public', table: 'tenants', column: undefined, dataType: undefined, constraint: 'tenants_pkey', file: 'nbtinsert.c', li
+ne: '673', routine: '_bt_check_unique' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5-r04 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_ov
+erlap，只落 1 行
+AssertionError: expected [ 201, 500 ] to deeply equal [ 201, 409 ]
+
+- Expected
++ Received
+
+  Array [
+    201,
+-   409,
++   500,
+  ]
+
+ ❯ verifier/booking_idempotency.test.mjs:218:22
+ Test Files  1 failed (1)
+      Tests  4 failed | 20 passed | 7 skipped (31)
+   Start at  12:55:44
+   Duration  45.21s (transform 177ms, setup 12ms, collect 215ms, tests 44.77s, environment 0ms, prepare 85ms)
+
+    216|     ]);
+    217|     const statuses = [a.status, b.status].sort((x, y) => x - y);
+    218|     expect(statuses).toEqual([201, 409]);
+       |                      ^
+    219|     const bodies = await Promise.all([jsonOf(a), jsonOf(b)]);
+    220|     const rejected = bodies.find((body) => body.error);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
