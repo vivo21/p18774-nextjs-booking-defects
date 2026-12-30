@@ -47,7 +47,10 @@ SOURCES.md / EVIDENCE.md / SELF-CHECK.md / INDEPENDENT_REVIEW.md
   npm 10.9.4 均已在空缓存干净目录完成 `npm ci --ignore-scripts`。本机为 Windows x64；
   Linux ARM64 用 npm 的 `--os=linux --cpu=arm64 --libc=glibc` 目标参数验证了
   `@rollup/rollup-linux-arm64-gnu@4.71.1` 的安装解析与原生二进制落地，未在本机执行
-  ARM64 原生二进制。双时区实测来自本机干净安装后的 `bash run.sh`，证据见 `evidence/23`–`30`。
+  ARM64 原生二进制。另在 GitHub Actions 的 `ubuntu-24.04-arm`（aarch64）上完成实际执行：
+  Node v24.12.0、PostgreSQL 17.6，npm 11.21.3 的 `solution-ref`/`alt-ref` 与 npm 10.9.4 的
+  `alt-ref` 均在空缓存安装后双时区各 30/30，run 52724056776；
+  证据见 `evidence/23`–`31`（ARM64 CI 日志摘录为 `evidence/31`）。
 - 仓库依赖与 `package-lock.json` 锁定；代码只要求 Node ≥20，
   原竞标记录中的 Node 22.23.4 是当时环境，当前宿主实际为 Node v24.12.0，
   版本差异如实记录于 `evidence/versions.txt`；PostgreSQL 为签约的 17.6。

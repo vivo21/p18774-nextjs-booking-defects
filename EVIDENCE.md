@@ -291,8 +291,9 @@ npm ci --ignore-scripts --os=linux --cpu=arm64 --libc=glibc --no-audit --no-fund
 `@next/swc-linux-arm64-gnu@15.5.31` 命中目标平台。见
 `evidence/25_linux_arm64_target_install_npm11.txt`。
 
-本机是 Windows x64，不能运行 Linux ARM64 原生二进制；这里验证的是目标平台的
+本机是 Windows x64，不能在本机运行 Linux ARM64 原生二进制；这里验证的是目标平台的
 依赖解析、下载与包落地，不把 Windows 上的双时区执行结果伪写成 ARM64 实跑。
+实际 ARM64 执行另由 GitHub Actions `ubuntu-24.04-arm` runner 完成，见 §10.7。
 
 ### 10.4 空缓存安装与双时区执行
 
@@ -327,6 +328,27 @@ npm ci --ignore-scripts --os=linux --cpu=arm64 --libc=glibc --no-audit --no-fund
 ### 10.6 六分支清单
 
 `main`、`solution-ref`、`alt-ref`、`evade-1`、`evade-2`、`evade-3` 六个分支均已更新
-根 `MANIFEST.sha256`。原 72 个受控文件加本轮 8 个新增证据文件，共 **80** 条；
+根 `MANIFEST.sha256`。原 72 个受控文件加本轮 9 个新增证据文件，共 **81** 条；
 提交后逐分支在干净克隆上执行 `sha256sum -c MANIFEST.sha256`，结果与各分支新提交
 SHA 一并写入本单订单回复。
+
+### 10.7 Linux ARM64 实际执行（GitHub Actions）
+
+为实际验证 Linux ARM64（而不只做目标平台解析），在公开仓库的临时分支
+`verify-arm64-6434` 上运行 GitHub Actions workflow `arm64-clean-6434`（临时分支
+不属于六个交付分支，日志回读后删除）。run
+<https://github.com/vivo21/p18774-nextjs-booking-defects/actions/runs/52724056776>
+结论 `success`，三个 job 全部通过：
+
+- GitHub hosted `ubuntu-24.04-arm`，实际内核行 `Linux ... aarch64 ...`，Ubuntu 24.04.5；
+- Node `v24.12.0`；PostgreSQL `17.6`（`postgres:17.6` 容器，`booking_fix`）；
+- 每个 job 全新 checkout，确认无 `node_modules`，以空缓存目录执行
+  `npm ci --ignore-scripts --no-audit --no-fund`，随后在同一进程执行一次 `bash run.sh`；
+- `solution-ref`（npm 11.21.3）：安装 257 packages，UTC 5 文件 30/30、Asia/Shanghai
+  5 文件 30/30，两个时区均 exit 0；
+- `alt-ref`（npm 11.21.3）：安装 257 packages，UTC 30/30、Asia/Shanghai 30/30，均 exit 0；
+- `alt-ref`（npm 10.9.4）：安装 259 packages，UTC 30/30、Asia/Shanghai 30/30，均 exit 0。
+
+运行日志的原始摘录已保存为 `evidence/31_linux_arm64_github_actions_ci.txt`
+（仅去除时间戳前缀与终端颜色控制标记）。该 CI 验证的是 §10 的锁文件代码提交；
+其后若仅追加本证据文件与清单，不改变运行代码。
