@@ -21,6 +21,13 @@
 `main` 的 `solution/bugs.patch` 按新参考解重新生成，`main`/`alt-ref`/`evade-1` 业务代码不变；
 `verifier/` 仍 5 文件 30 例，未改断言。复验见 `EVIDENCE.md` §11 与 `evidence/32`–`40`。
 
+买家 #6658 复验反馈（2026-12-30）：两份反例补丁 `evidence/evasion/evade-2-local-tz.patch`、
+`evade-3-no-cache.patch` 原先停留在 #6506 修复前版本（旧 `booking/lib/bookings.ts` 缺按场地
+事务锁）。已从当前 `main` 到对应 `evade-2`/`evade-3` 分支持业务路径重生成，并在全新 `main`
+副本核对：应用后 25 个业务文件逐字节一致、`verifier/` 不变；双时区实跑三组反例仍被识别。
+旧补丁仅作历史证据归档于 `evidence/evasion/historical/` 并标明对应旧版。详见 `EVIDENCE.md` §12
+与 `evidence/41_evasion_patch_resync.txt`。AC3 独立工程师人工复核状态不变。
+
 ## 目录
 
 ```text
@@ -96,6 +103,10 @@ bash run.sh
 两套正确实现均通过同一套 30 例；三类规避都至少挂掉其目标用例。
 补丁在 `main` 上 `git apply solution/bugs.patch` 或 `git apply alt/bugs.patch`
 即可复现对应分支（补丁不触碰 `verifier/`）。
+三类规避补丁也在 `evidence/evasion/`：`evade-1-button-only.patch`、
+`evade-2-local-tz.patch`、`evade-3-no-cache.patch` 均已核对可从当前 `main` 应用到对应分支
+（`booking/`、`scripts/`、`migrations/` 25 个业务文件逐字节一致，`verifier/` 不变）；
+#6506 修复前的两份旧规避补丁归档在 `evidence/evasion/historical/`，只作历史证据。
 
 ## 买家关注的记录
 
