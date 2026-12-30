@@ -181,6 +181,12 @@ export async function createBooking(input: CreateBookingInput): Promise<{
   const note = input.note ?? "";
 
   const outcome = await withTransaction(async (tx) => {
+    // The idempotency key is global: serialize same-key requests across venues
+    // before checking for an existing booking. The venue row lock below still
+    // serializes different-key requests competing for one venue slot.
+    await tx("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      input.idempotencyKey,
+    ]);
     const venue = await tx<{ venue_id: string }>(
       "SELECT venue_id FROM venues WHERE venue_id = $1 FOR UPDATE",
       [input.venueId]
