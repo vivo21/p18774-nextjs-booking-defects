@@ -1,0 +1,17 @@
+COMMAND: node npm-cli.js install --package-lock-only --ignore-scripts --include=optional --no-audit --no-fund --cache <empty>
+v24.12.0
+11.21.3
+
+up to date in 37s
+npm_install_package_lock_only_exit=0
+
+LOCKFILE COMPARISON (Python 3.10.11, json package tables):
+before packages=264 after packages=337 added=73 removed=0
+existing package version changes=0; lockfileVersion=3 -> 3
+regenerated lock sha256=5c8d72eec3b74438c7323ae0c4f543b4ea0f32983b2d8f3e5341263e761a9f4c
+used final lock sha256=5c8d72eec3b74438c7323ae0c4f543b4ea0f32983b2d8f3e5341263e761a9f4c
+two generated lockfiles identical=True
+node_modules/@rollup/rollup-linux-arm64-gnu: present=True version=4.71.1 os=['linux'] cpu=['arm64'] libc=['glibc'] optional=True resolved=True integrity_sha512=True
+node_modules/@esbuild/linux-arm64: present=True version=0.21.5 os=['linux'] cpu=['arm64'] libc=None optional=True resolved=True integrity_sha512=True
+node_modules/@img/sharp-linux-arm64: present=True version=0.35.6 os=['linux'] cpu=['arm64'] libc=['glibc'] optional=True resolved=True integrity_sha512=True
+node_modules/@next/swc-linux-arm64-gnu: present=True version=15.5.31 os=['linux'] cpu=['arm64'] libc=None optional=True resolved=True integrity_sha512=True

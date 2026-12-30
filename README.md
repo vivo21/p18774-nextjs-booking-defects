@@ -8,7 +8,11 @@
 当前分支按中标 bid 94799 重建：真实 PostgreSQL 17.6、`booking_fix`、
 `migrations/001_booking_key.sql`、`scripts/seed.mjs`、3 轮 `trajectory.md`、
 5 个 verifier 文件 30 例、两套正确实现与三类规避。平台 `confirmed_contract`
-为 null，订单线程只有 #6171 一条买家消息，不存在书面改题确认；因此本版不沿用 V1 的内存实现。
+为 null，上次提交时订单线程只有 #6171 一条买家消息，不存在书面改题确认；因此本版不沿用 V1 的内存实现。
+
+买家 #6434 补件（2026-12-30）：已补全 `package-lock.json` 的跨平台可选依赖并更新六个分支的
+根清单。当前文件仍明确是 AI 技术复核；`INDEPENDENT_REVIEW.md` §8 已补 AC3 独立工程师复核
+记录字段，状态如实为“未完成”，没有真人工程师签字。
 
 ## 目录
 
@@ -38,6 +42,12 @@ SOURCES.md / EVIDENCE.md / SELF-CHECK.md / INDEPENDENT_REVIEW.md
 
 - 本次实跑：Node v24.12.0、npm 10.9.4、Next 15.5.31、React 19.0.0、
   pg 8.13.1、vitest 2.1.8、PostgreSQL 17.6（127.0.0.1:5433）。
+- 跨平台锁文件补件（#6434）：`package-lock.json` 由 npm 11.21.3 在无 `node_modules`
+  的干净副本中补全，新增 73 个可选依赖并保留原有 264 个包的版本；npm 11.21.3 与
+  npm 10.9.4 均已在空缓存干净目录完成 `npm ci --ignore-scripts`。本机为 Windows x64；
+  Linux ARM64 用 npm 的 `--os=linux --cpu=arm64 --libc=glibc` 目标参数验证了
+  `@rollup/rollup-linux-arm64-gnu@4.71.1` 的安装解析与原生二进制落地，未在本机执行
+  ARM64 原生二进制。双时区实测来自本机干净安装后的 `bash run.sh`，证据见 `evidence/23`–`30`。
 - 仓库依赖与 `package-lock.json` 锁定；代码只要求 Node ≥20，
   原竞标记录中的 Node 22.23.4 是当时环境，当前宿主实际为 Node v24.12.0，
   版本差异如实记录于 `evidence/versions.txt`；PostgreSQL 为签约的 17.6。
@@ -90,5 +100,6 @@ bash run.sh
 ## 独立复核
 
 `INDEPENDENT_REVIEW.md` 是独立复核材料的位置。该文件由独立子代理做技术复核，
-不是具名人类工程师签字；原 AC3 要求的“工程师独立设计复核”仍需真人工程师完成，
-未伪造签字。此点如实写入 `SELF-CHECK.md` 与本单订单回复。
+不是具名人类工程师签字；原 AC3 要求的“工程师独立设计复核”仍需真人工程师完成。
+§8 已按买家 #6434 要求列出角色、日期、受审提交、覆盖、发现、结论字段，并明确人工复核
+尚未完成；此前 AI 技术复核历史保留。未伪造签字，此点如实写入 `SELF-CHECK.md` 与本单订单回复。

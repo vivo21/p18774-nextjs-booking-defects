@@ -1,0 +1,15 @@
+COMMAND: node --version && node npm-cli.js --version && node npm-cli.js ci --ignore-scripts --os=linux --cpu=arm64 --libc=glibc --cache <empty>
+v24.12.0
+11.21.3
+
+added 257 packages in 47s
+npm_ci_exit=0
+
+INSTALLED TARGET PACKAGES:
+@rollup/rollup-linux-arm64-gnu version=4.71.1 os=["linux"] cpu=["arm64"] libc=["glibc"]
+@esbuild/linux-arm64 version=0.21.5 os=["linux"] cpu=["arm64"] libc=null
+@img/sharp-linux-arm64 version=0.35.6 os=["linux"] cpu=["arm64"] libc=["glibc"]
+@next/swc-linux-arm64-gnu version=15.5.31 os=["linux"] cpu=["arm64"] libc=["glibc"]
+
+ROLLUP ARM64 NATIVE BINARY:
+rollup.linux-arm64-gnu.node
