@@ -1,4 +1,4 @@
-﻿URL http://127.0.0.1:3120
+URL http://127.0.0.1:3120
 == GET /api/tenants ==
 HTTP 200 {"tenants":[{"tenant_id":"t_acme","name":"Acme Freight","tz":"Asia/Shanghai"},{"tenant_id":"t_globex","name":"Globex Foods","tz":"Asia/Shanghai"}]}
 == POST /api/venues/v_harbor/bookings ==
