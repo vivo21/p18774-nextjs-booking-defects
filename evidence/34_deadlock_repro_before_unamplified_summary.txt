@@ -1,0 +1,27 @@
+# BEFORE FIX, solution-ref 8fe768d323c1, unamplified buyer stress on this host
+HOST: Windows x64, AMD64 Family 25 Model 33 Stepping 2, 12 logical processors
+TOOLS: Node v24.12.0; npm 11.21.3; PostgreSQL 17.6 (127.0.0.1:5433, isolated DB per branch)
+REPRO METHOD (buyer #6506): in a copy of solution-ref 8fe768d323c1,
+business code and assertions are unchanged; only verifier/booking_idempotency.test.mjs
+has the verbatim i5 block registered 24 times (i5-r01..i5-r24, same i5-a/i5-b keys,
+same beforeEach(resetState)). Command:
+TZ=<zone> node node_modules/vitest/vitest.mjs run verifier/booking_idempotency.test.mjs -t "i5-r" --reporter=verbose
+THE SAME 24x i5 STRESS WAS RUN WITHOUT ANY TRIGGER 12 TIMES (4x UTC and 4x Shanghai
+with -t i5-r, plus 2x UTC and 2x Shanghai full-file including all other 7 tests).
+On this AMD 12-core host the two INSERTs did not overlap enough to hit the deadlock
+window in those runs; all passed. This is reported honestly and is NOT written as a
+deadlock hit. The trigger-amplified copy (evidence/32) is the deterministic proof of
+the defect on this host; the buyer reproduced it without a trigger on their i5 host.
+
+UTC run1: Tests  24 passed | 7 skipped (31)
+UTC run2: Tests  24 passed | 7 skipped (31)
+UTC run3: Tests  24 passed | 7 skipped (31)
+UTC run4: Tests  24 passed | 7 skipped (31)
+UTC full-file run1: Tests  31 passed (31)
+UTC full-file run2: Tests  31 passed (31)
+Asia/Shanghai run1: Tests  24 passed | 7 skipped (31)
+Asia/Shanghai run2: Tests  24 passed | 7 skipped (31)
+Asia/Shanghai run3: Tests  24 passed | 7 skipped (31)
+Asia/Shanghai run4: Tests  24 passed | 7 skipped (31)
+Asia/Shanghai full-file run1: Tests  31 passed (31)
+Asia/Shanghai full-file run2: Tests  31 passed (31)
