@@ -17,7 +17,7 @@ node -e "for (const p of ['next','react','react-dom','pg','msw','vitest','typesc
 
 实际输出见 `evidence/versions.txt`（第 1–15 行）：
 
-- Node v24.12.0、npm 10.9.4；
+- Node v24.12.0、npm 10.9.4；买家 #6434 的空缓存安装另使用 npm 11.21.3，两版本均实测；
 - PostgreSQL 17.6 on x86_64-windows；
 - next 15.5.31 (MIT)、react/react-dom 19.0.0 (MIT)、pg 8.13.1 (MIT)、
   msw 2.7.0 (MIT)、vitest 2.1.8 (MIT)、typescript 5.7.2 (Apache-2.0)、
@@ -229,9 +229,9 @@ TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run --reporter=verbose
   本会话不能伪造真人签字或外部人工验证，故把“具名工程师独立复核”列为仍需真人的事项。
   本包已提供可交给真人工程师复核的输入：TASK、trajectory、完整初始工程、
   两套正确实现、三类规避、双时区原始输出与独立起服记录。
-- 平台 `confirmed_contract` 为 null；订单线程/消息接口只有 #6171 一条买家消息，
-  不存在此前书面同意更换实现的确认记录。旧 V1 的内存实现仅保留在
-  `v1-inmemory-*` 标签和 Git 历史，不作为当前交付。
+- 平台 `confirmed_contract` 为 null；截至 #6171 提交时订单线程只有 #6171 一条买家消息，
+  不存在此前书面同意更换实现的确认记录；后续 #6434 为补件留言（见 §10）。
+  旧 V1 的内存实现仅保留在 `v1-inmemory-*` 标签和 Git 历史，不作为当前交付。
 
 ## 9. 已知边界
 
@@ -242,3 +242,91 @@ TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run --reporter=verbose
 - `middleware.ts` 的 `resolveUser()` 是测试用户注入点；真实部署需接入真实会话。
 - Node 版本差异（现宿主 v24.12.0 vs 原投标记录 22.23.4）已如实记录；
   PostgreSQL 17.6、库名 `booking_fix`、5 文件 30 例与两套实现均已按原竞标落实。
+
+## 10. 买家 #6434 补件：跨平台锁文件、空缓存安装与 AC3 状态（2026-12-30）
+
+### 10.1 旧锁复现（Linux ARM64 缺包问题成立）
+
+在无 `node_modules` 的干净 `main` 克隆中放回旧 `package-lock.json`，使用 npm 11.21.3、
+空 npm 缓存执行：
+
+```bash
+npm ci --ignore-scripts --no-audit --no-fund
+```
+
+结果：exit 1，`npm ci can only install packages when your package.json and
+package-lock.json ... are in sync`，逐行列出 **73 个** `Missing` 可选依赖；
+其中包含 `@rollup/rollup-linux-arm64-gnu@4.71.1`，也包含全部其他平台的 Rollup
+可选包、esbuild 平台包与 sharp 平台包。原始输出见
+`evidence/23_lockfile_gap_before_npm11.txt`（73 个 Missing 行，末行 `npm_ci_exit=1`）。
+旧锁的 `packages` 表只有 264 项，Rollup 仅保留了 `win32-x64-gnu` / `win32-x64-msvc`。
+
+### 10.2 补全锁文件且保留现有版本
+
+在无 `node_modules` 的干净副本中，以 npm 11.21.3、空缓存执行：
+
+```bash
+npm install --package-lock-only --ignore-scripts --include=optional --no-audit --no-fund
+```
+
+结果：exit 0（`up to date`）；`packages` **264 → 337**，新增 **73**、删除 0，
+已有 264 个包的 **version 变更 0 个**，`lockfileVersion` 仍为 3；新旧两次干净生成
+的锁文件 SHA-256 均为 `5c8d72ee…a9f4c`，逐包比较内容一致。
+`@rollup/rollup-linux-arm64-gnu@4.71.1` 已带 `os=["linux"]`、`cpu=["arm64"]`、
+`libc=["glibc"]`、`resolved`、`integrity` 与 `optional=true`；esbuild、sharp、Next SWC
+的对应平台包同样补齐。完整命令、版本与包字段核对见
+`evidence/24_lockfile_regenerated_npm11.txt`。
+
+### 10.3 Linux ARM64 目标安装解析
+
+在另一干净克隆、空缓存下，以 npm 11.21.3 指定目标平台执行：
+
+```bash
+npm ci --ignore-scripts --os=linux --cpu=arm64 --libc=glibc --no-audit --no-fund
+```
+
+结果：exit 0，装入 257 个包；`@rollup/rollup-linux-arm64-gnu` 版本 4.71.1，
+并实际落地原生文件 `rollup.linux-arm64-gnu.node`（os=linux、cpu=arm64、libc=glibc）；
+同时确认 `@esbuild/linux-arm64@0.21.5`、`@img/sharp-linux-arm64@0.35.6`、
+`@next/swc-linux-arm64-gnu@15.5.31` 命中目标平台。见
+`evidence/25_linux_arm64_target_install_npm11.txt`。
+
+本机是 Windows x64，不能运行 Linux ARM64 原生二进制；这里验证的是目标平台的
+依赖解析、下载与包落地，不把 Windows 上的双时区执行结果伪写成 ARM64 实跑。
+
+### 10.4 空缓存安装与双时区执行
+
+本节新增终端日志统一保存为 UTF-8 无 BOM、LF 行尾，仅去除了终端 ANSI 颜色控制序列，
+未改写命令、测试名称、断言文本或退出码。
+
+每个分支都重新克隆（无 `node_modules`）、放入本轮最终 `package-lock.json`、使用独立的
+空 npm 缓存执行 `npm ci --ignore-scripts --no-audit --no-fund`，随后执行一次 `bash run.sh`
+（同一进程依序跑 `TZ=UTC` 与 `TZ=Asia/Shanghai`）：
+
+- `solution-ref`，npm 11.21.3：install exit 0（256 packages），UTC 30/30、
+  Asia/Shanghai 30/30，`run.sh` exit 0。完整日志 `evidence/26_solution_clean_install_runsh_npm11.txt`；
+  i2 同键并发 10 次、i5 不同键抢时段、k4 取消失效、k5 热读 SQL=1 在两时区全部通过。
+- `alt-ref`，npm 10.9.4：install exit 0（258 packages），UTC 30/30、Asia/Shanghai 30/30，
+  `run.sh` exit 0。完整日志 `evidence/27_alt_clean_install_runsh_npm10.txt`。
+- `alt-ref`，npm 11.21.3：install exit 0（256 packages），UTC 30/30、Asia/Shanghai 30/30，
+  `run.sh` exit 0。完整日志 `evidence/29_alt_clean_install_runsh_npm11.txt`。
+- `evade-2`，npm 11.21.3：install exit 0（256 packages），UTC 6 failed / 24 passed
+  （失败集仅 t1..t6），Asia/Shanghai 30 passed（30），`run.sh` exit 1。完整日志
+  `evidence/28_evade2_clean_install_runsh_npm11.txt`；第二个反例只在 UTC 被识别。
+- 六分支矩阵（`main`、`solution-ref`、`alt-ref`、`evade-1`、`evade-2`、`evade-3`）：
+  install 全部 exit 0；基线 UTC 15F/15P、上海 9F/21P；evade-1 两时区 5F/25P；
+  evade-3 两时区 1F/29P。见 `evidence/30_branch_clean_install_matrix.txt`。
+
+### 10.5 AC3 人工复核状态
+
+买家 #6434 要求补 AC3 对应的独立工程师复核记录。`INDEPENDENT_REVIEW.md` §8 已列出
+角色、日期、受审提交、覆盖、发现、结论六项，并如实写明：独立工程师尚未委派、
+人工复核未开始、无人工覆盖与人工发现、结论为未完成。§1–§7 的 AI 技术复核历史保留且
+仍明确为 AI 复核，不冒充真人签字。
+
+### 10.6 六分支清单
+
+`main`、`solution-ref`、`alt-ref`、`evade-1`、`evade-2`、`evade-3` 六个分支均已更新
+根 `MANIFEST.sha256`。原 72 个受控文件加本轮 8 个新增证据文件，共 **80** 条；
+提交后逐分支在干净克隆上执行 `sha256sum -c MANIFEST.sha256`，结果与各分支新提交
+SHA 一并写入本单订单回复。
