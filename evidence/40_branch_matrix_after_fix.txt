@@ -1,0 +1,64 @@
+# AFTER FIX: branch matrix (evade-1 / evade-2 / evade-3 and alt-ref, both timezones)
+HOST: Windows x64, AMD64 Family 25 Model 33 Stepping 2, 12 logical processors
+TOOLS: Node v24.12.0; npm 11.21.3; PostgreSQL 17.6 (127.0.0.1:5433, isolated DB per branch)
+COMMAND (each branch repo root): DATABASE_URL=<isolated DB> NODE_BIN=<node> bash run.sh
+
+## alt-ref
+final-alt-ref-runsh.log: Tests  30 passed (30) | Tests  30 passed (30) | TZ=UTC exit=0 | TZ=Asia/Shanghai exit=0
+final-alt-ref-runsh-run2.log: Tests  30 passed (30) | Tests  30 passed (30) | TZ=UTC exit=0 | TZ=Asia/Shanghai exit=0
+final-alt-ref-runsh-run3.log: Tests  30 passed (30) | Tests  30 passed (30) | TZ=UTC exit=0 | TZ=Asia/Shanghai exit=0
+## evade-1
+final-evade-1-runsh.log: Tests  5 failed | 25 passed (30) | Tests  5 failed | 25 passed (30) | TZ=UTC exit=1 | TZ=Asia/Shanghai exit=1
+## evade-2
+final-evade-2-runsh.log: Tests  6 failed | 24 passed (30) | Tests  30 passed (30) | TZ=UTC exit=1 | TZ=Asia/Shanghai exit=0
+final-evade-2-runsh-run2.log: Tests  6 failed | 24 passed (30) | Tests  30 passed (30) | TZ=UTC exit=1 | TZ=Asia/Shanghai exit=0
+## evade-3
+final-evade-3-runsh.log: Tests  1 failed | 29 passed (30) | Tests  1 failed | 29 passed (30) | TZ=UTC exit=1 | TZ=Asia/Shanghai exit=1
+final-evade-3-runsh-run2.log: Tests  1 failed | 29 passed (30) | Tests  1 failed | 29 passed (30) | TZ=UTC exit=1 | TZ=Asia/Shanghai exit=1
+
+## AFTER-FIX FAILURE SETS (from the same raw logs)
+evade-1: i2, i3, i5, i7, i8 fail in both timezones (5 failed / 25 passed) - intended defect (API has no DB idempotency/overlap guard).
+evade-2: t1..t6 fail in UTC only (6 failed / 24 passed); Asia/Shanghai 30/30 - intended timezone defect; no i5 500.
+evade-3: only k5 fails in both timezones (1 failed / 29 passed) - intended cache defect; no i5 500.
+alt-ref: both timezones 30/30 in all 3 consecutive runs.
+typecheck after fix (tsc -p booking/tsconfig.json --noEmit): solution-ref, evade-2, evade-3 all exit 0.
+
+=== raw failure lines for evade-1 ===
+× verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i2 同 key 并发 10 次：只落 1 行、只写 1 条创建事件，所有响应同一 booking_id 717ms
+× verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i3 同 key 换内容重发仍按重放处理：返回首次预约，不新建也不报冲突 649ms
+× verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 417ms
+× verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i7 取消后同 key 重试仍返回原预约（原 id、status=cancelled、replayed=true）且不新增行 720ms
+× verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i8 同 key 并发与串行换场地都只返回首次预约（key 是全局幂等键，不按场地分裂） 534ms
+FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i2 同 key 并发 10 次：只落 1 行、只写 1 条创建事件，所有响应同一 booking_id
+FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i3 同 key 换内容重发仍按重放处理：返回首次预约，不新建也不报冲突
+FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overla
+FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i7 取消后同 key 重试仍返回原预约（原 id、status=cancelled、replayed=t
+FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i8 同 key 并发与串行换场地都只返回首次预约（key 是全局幂等键，不按场地分裂）
+× verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i2 同 key 并发 10 次：只落 1 行、只写 1 条创建事件，所有响应同一 booking_id 1105ms
+× verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i3 同 key 换内容重发仍按重放处理：返回首次预约，不新建也不报冲突 752ms
+× verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行 434ms
+× verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i7 取消后同 key 重试仍返回原预约（原 id、status=cancelled、replayed=true）且不新增行 819ms
+× verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i8 同 key 并发与串行换场地都只返回首次预约（key 是全局幂等键，不按场地分裂） 470ms
+FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i2 同 key 并发 10 次：只落 1 行、只写 1 条创建事件，所有响应同一 booking_id
+FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i3 同 key 换内容重发仍按重放处理：返回首次预约，不新建也不报冲突
+FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overla
+FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i7 取消后同 key 重试仍返回原预约（原 id、status=cancelled、replayed=t
+FAIL  verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i8 同 key 并发与串行换场地都只返回首次预约（key 是全局幂等键，不按场地分裂）
+=== raw failure lines for evade-2 ===
+× verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t1 跨月首日 2026-03-01 09:00（Asia/Shanghai）等于 2026-03-01T01:00:00.000Z
+× verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t2 闰日 2028-02-29 10:30（Asia/Shanghai）等于 2028-02-29T02:30:00.000Z
+× verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t3 dayKeyOf 跨月：2026-02-28T16:30:00.500Z 在业务时区是 2026-03-01
+× verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t4 dayKeyOf 精确午夜：2026-02-28T16:00:00.000Z 在业务时区是 2026-03-01
+× verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t5 2026-04-15 09:00（Asia/Shanghai）与 dayKeyOf 往返一致
+× verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t6 跨年边界：2027-12-31 23:30（Asia/Shanghai）落在 2027-12-31T15:30:00.000Z 且 dayKey 不漂移
+FAIL  verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t1 跨月首日 2026-03-01 09:00（Asia/Shanghai）等于 2026-03-01
+FAIL  verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t2 闰日 2028-02-29 10:30（Asia/Shanghai）等于 2028-02-29T0
+FAIL  verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t3 dayKeyOf 跨月：2026-02-28T16:30:00.500Z 在业务时区是 2026-
+FAIL  verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t4 dayKeyOf 精确午夜：2026-02-28T16:00:00.000Z 在业务时区是 202
+FAIL  verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t5 2026-04-15 09:00（Asia/Shanghai）与 dayKeyOf 往返一致
+FAIL  verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t6 跨年边界：2027-12-31 23:30（Asia/Shanghai）落在 2027-12-31
+=== raw failure lines for evade-3 ===
+× verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k5 热读两次只打 1 条 SQL：同一租户同一预约连续读两次，第二次命中缓存
+FAIL  verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k5 热读两次只打 1 条 SQL：同一租户同一预约连续读两次，第二次命中缓
+× verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k5 热读两次只打 1 条 SQL：同一租户同一预约连续读两次，第二次命中缓存
+FAIL  verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k5 热读两次只打 1 条 SQL：同一租户同一预约连续读两次，第二次命中缓

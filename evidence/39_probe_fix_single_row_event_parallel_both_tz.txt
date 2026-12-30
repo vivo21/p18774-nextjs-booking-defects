@@ -1,0 +1,46 @@
+# AFTER FIX, scratch probe with amplified timing: i5 single row/single event, same-key idempotency, cross-venue parallel
+HOST: Windows x64, AMD64 Family 25 Model 33 Stepping 2, 12 logical processors
+TOOLS: Node v24.12.0; npm 11.21.3; PostgreSQL 17.6 (127.0.0.1:5433, isolated DB per branch)
+SCRATCH AMPLIFIER (test-only, NOT in any delivered branch): the scratch copy's
+migrations/000_schema.sql adds a BEFORE INSERT trigger on bookings that does
+PERFORM pg_sleep(0.15) when idempotency_key LIKE 'i5-%' (and pg_sleep(0.3) for 'par-%'
+in the cross-venue probe). It only widens the concurrent-insert timing window on this
+fast host; the business code, transaction statements and verifier assertions are unchanged.
+The probe creates bookings through the real route handler against PostgreSQL and then
+counts rows in bookings and booking_events. For cross-venue it runs two different-key
+creates against v_harbor and v_loft concurrently; each par-* INSERT sleeps 300ms, so a
+global lock would take >=600ms while a venue-scoped lock finishes in about 300ms.
+
+===== RAW OUTPUT: probe-fix-UTC.log =====
+{"probe":"i5-resetState","round":1,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-b-1","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":2,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-2","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":3,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-3","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":4,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-4","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":5,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-5","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":6,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-6","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":7,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-7","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":8,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-8","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":9,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-9","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":10,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-10","rows":1,"events":1,"createdEvents":1,"ok":true}
+i5_single_row_single_event=10/10
+{"probe":"same-key-concurrent-10","statuses":[201,200,200,200,200,200,200,200,200,200],"distinctBookingIds":1,"rows":1,"createdEvents":1,"ok":true}
+same_key_idempotent=10/10
+{"probe":"cross-venue-parallel","statuses":[201,201],"ids":[90041,90042],"rows":2,"createdEvents":2,"elapsedMs":375,"sleepMsPerInsert":300,"ok":true}
+cross_venue_parallel=ok elapsedMs=375
+
+===== RAW OUTPUT: probe-fix-Asia_Shanghai.log =====
+{"probe":"i5-resetState","round":1,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-b-1","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":2,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-2","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":3,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-3","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":4,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-4","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":5,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-5","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":6,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-6","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":7,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-b-7","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":8,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-8","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":9,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-9","rows":1,"events":1,"createdEvents":1,"ok":true}
+{"probe":"i5-resetState","round":10,"statuses":[201,409],"rejectedCode":"booking_overlap","createdKey":"i5-probe-a-10","rows":1,"events":1,"createdEvents":1,"ok":true}
+i5_single_row_single_event=10/10
+{"probe":"same-key-concurrent-10","statuses":[201,200,200,200,200,200,200,200,200,200],"distinctBookingIds":1,"rows":1,"createdEvents":1,"ok":true}
+same_key_idempotent=10/10
+{"probe":"cross-venue-parallel","statuses":[201,201],"ids":[90041,90042],"rows":2,"createdEvents":2,"elapsedMs":325,"sleepMsPerInsert":300,"ok":true}
+cross_venue_parallel=ok elapsedMs=325

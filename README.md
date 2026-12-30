@@ -14,6 +14,13 @@
 根清单。当前文件仍明确是 AI 技术复核；`INDEPENDENT_REVIEW.md` §8 已补 AC3 独立工程师复核
 记录字段，状态如实为“未完成”，没有真人工程师签字。
 
+买家 #6506 复验反馈（2026-12-30）：不同 key 并发抢同场地同一时段时，`createBooking()` 只处理
+23P01，PostgreSQL 40P01 死锁会被 `errorResponse()` 转成 500。已修复：写事务在 INSERT 前对
+`booking:venue:<venue_id>` 取 `pg_advisory_xact_lock(hashtextextended(...))` 按场地串行，
+整个事务收到 40P01 时最多重试 3 次；`solution-ref`、`evade-2`、`evade-3` 同步修复，
+`main` 的 `solution/bugs.patch` 按新参考解重新生成，`main`/`alt-ref`/`evade-1` 业务代码不变；
+`verifier/` 仍 5 文件 30 例，未改断言。复验见 `EVIDENCE.md` §11 与 `evidence/32`–`40`。
+
 ## 目录
 
 ```text
@@ -95,7 +102,8 @@ bash run.sh
 在 `solution-ref` 与 `alt-ref` 的 UTC / Asia/Shanghai 四次完整日志中：
 
 - `i2`：同键并发 10 次只落 1 行、只写 1 条 `booking_created` 事件，所有响应同一 `booking_id`；
-- `i5`：不同键并发抢同一时段，恰好一个 201、一个 409 `booking_overlap`，只落 1 行；
+- `i5`：不同键并发抢同一时段，恰好一个 201、一个 409 `booking_overlap`，只落 1 行 booking 和
+  1 条 `booking_created` 事件（#6506 并发探针，`evidence/39`）；
 - `k4`：先读详情缓存，取消预约后第二次读取立即看到 `status=cancelled` 且 `version=2`。
 
 完整命令、输出与定位见 `EVIDENCE.md` 和 `evidence/`。
@@ -106,3 +114,5 @@ bash run.sh
 不是具名人类工程师签字；原 AC3 要求的“工程师独立设计复核”仍需真人工程师完成。
 §8 已按买家 #6434 要求列出角色、日期、受审提交、覆盖、发现、结论字段，并明确人工复核
 尚未完成；此前 AI 技术复核历史保留。未伪造签字，此点如实写入 `SELF-CHECK.md` 与本单订单回复。
+买家 #6506 要求修复后由独立工程师实际复核判分器、双解及反例；当前仍未委派真人工程师，
+人工复核未开始，状态登记在 `INDEPENDENT_REVIEW.md` §9。
