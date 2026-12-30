@@ -21,9 +21,17 @@
 `migrations/001_booking_key.sql` 建唯一索引与 active 时段 GiST 排他约束；
 `solution-ref` 分支的 seed 在基线 schema 后应用 001。
 
-**第二实现。** `alt/bugs.patch` 不开唯一索引也能工作：事务内先对
-`venues` 行 `SELECT ... FOR UPDATE` 串行化，再按 `idempotency_key` 查原预约、
-查时段重叠、插入预约与事件；对应 `alt-ref` 分支。
+**第二实现。** `alt/bugs.patch` 不开唯一索引也能工作：事务内先用
+`pg_advisory_xact_lock(hashtextextended(idempotency_key, 0))` 串行化同一全局键，
+再按 `idempotency_key` 查原预约；不同键抢同一场地则由
+`venues` 行 `SELECT ... FOR UPDATE` 串行化，再查时段重叠、插入预约与事件；
+对应 `alt-ref` 分支。
+
+**复核补强（仍属第 1 轮）。** 独立 AI 技术复核发现：alt 初版只锁场地行，
+同一全局键并发发往 `v_harbor` 与 `v_loft` 时会各建一行（10 次试验中 9 次双 201）。
+修复为事务内先取全局键 advisory xact lock，再取场地行锁；
+把 i8 加强为“同 key 并发 + 串行换场地都只返回首次预约”。
+修复后两套实现各做 10 次跨场地并发对照，均为 10/10 单行（见 `EVIDENCE.md §6`）。
 
 **验证记录。**
 
@@ -35,8 +43,8 @@ TZ=UTC node node_modules/vitest/vitest.mjs run --reporter=verbose
 
 - 基线 `main`（UTC）：`i1`、`i4`、`i6` 通过；`i2` 并发落 2 行、`i3`/`i7`/`i8` 的语义与
   `i5` 的并发抢时段失败——幂等 5 failed / 3 passed。
-- `solution-ref`（UTC / Asia/Shanghai）：`i1..i8` 全过，两时区均 30/30。
-- `alt-ref`（UTC / Asia/Shanghai）：`i1..i8` 全过，两时区均 30/30。
+- `solution-ref`（UTC / Asia/Shanghai）：加强后的 `i1..i8` 全过，两时区均 30/30。
+- `alt-ref`（UTC / Asia/Shanghai）：修复跨场地并发后 `i1..i8` 全过，两时区均 30/30。
 
 ## 第 2 轮：服务器时区错位
 

@@ -1,5 +1,5 @@
 diff --git a/booking/lib/bookings.ts b/booking/lib/bookings.ts
-index 79f5ffe..3184377 100644
+index 79f5ffe..eabce5e 100644
 --- a/booking/lib/bookings.ts
 +++ b/booking/lib/bookings.ts
 @@ -1,4 +1,4 @@
@@ -8,7 +8,7 @@ index 79f5ffe..3184377 100644
  import { requireTenantAdminOrOwner } from "./auth";
  import {
    dayKeyOf,
-@@ -180,34 +180,24 @@ export async function createBooking(input: CreateBookingInput): Promise<{
+@@ -180,34 +180,30 @@ export async function createBooking(input: CreateBookingInput): Promise<{
    const dayKey = dayKeyOf(startUtc);
    const note = input.note ?? "";
  
@@ -18,6 +18,12 @@ index 79f5ffe..3184377 100644
 -  try {
 -    const existing = await client.query<BookingRow>(
 +  const outcome = await withTransaction(async (tx) => {
++    // The idempotency key is global: serialize same-key requests across venues
++    // before checking for an existing booking. The venue row lock below still
++    // serializes different-key requests competing for one venue slot.
++    await tx("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
++      input.idempotencyKey,
++    ]);
 +    const venue = await tx<{ venue_id: string }>(
 +      "SELECT venue_id FROM venues WHERE venue_id = $1 FOR UPDATE",
 +      [input.venueId]
@@ -56,7 +62,7 @@ index 79f5ffe..3184377 100644
        `SELECT booking_id
           FROM bookings
          WHERE venue_id = $1 AND status = 'active'
-@@ -215,39 +205,41 @@ export async function createBooking(input: CreateBookingInput): Promise<{
+@@ -215,39 +211,41 @@ export async function createBooking(input: CreateBookingInput): Promise<{
          LIMIT 1`,
        [input.venueId, startUtc, endUtc]
      );
@@ -127,7 +133,7 @@ index 79f5ffe..3184377 100644
      await smsClient.sendBookingCreated({
        to: input.actorId,
        tenantId: input.tenantId,
-@@ -255,9 +247,8 @@ export async function createBooking(input: CreateBookingInput): Promise<{
+@@ -255,9 +253,8 @@ export async function createBooking(input: CreateBookingInput): Promise<{
        title: booking.title,
      });
      return { booking, replayed: false };
