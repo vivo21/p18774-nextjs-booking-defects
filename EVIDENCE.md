@@ -352,3 +352,71 @@ SHA 一并写入本单订单回复。
 运行日志的原始摘录已保存为 `evidence/31_linux_arm64_github_actions_ci.txt`
 （仅去除时间戳前缀与终端颜色控制标记）。该 CI 验证的是 §10 的锁文件代码提交；
 其后若仅追加本证据文件与清单，不改变运行代码。
+
+## 11. 买家 #6506：createBooking 并发死锁修复（2026-12-30）
+
+### 11.1 问题核实与复现
+
+买家指出 `booking/lib/bookings.ts` 的 `createBooking()` 只处理 23P01，不同 key 并发抢同场地
+同一时段时会冒出 500。核对属实：原 catch 只判断 `error.code === "23P01"`；`errorResponse()`
+对非 `HttpError` 返回 HTTP 500 `internal_error`，而 PostgreSQL 排他约束并发插入会报 40P01
+`deadlock detected`。
+
+按买家方法复现：在 `solution-ref@8fe768d323c1` 的副本中，业务代码与断言不变，仅把
+`verifier/booking_idempotency.test.mjs` 的 i5 块注册 24 次（`i5-r01`..`i5-r24`，沿用原
+i5-a/i5-b key 与 `beforeEach(resetState)`）。本机为 Windows x64、AMD 12 逻辑核、Node v24.12.0、
+PostgreSQL 17.6；裸跑 2 并发 288 轮（4×UTC + 4×Asia/Shanghai 的 24 例，加 2×2 次完整文件
+31 例）未命中死锁，如实记录在 `evidence/34`，没有把未命中写成命中。
+
+为在本机确定性验证缺陷，在**临时副本的测试库**的 `000_schema.sql` 加 `BEFORE INSERT` 触发器：
+仅当 `idempotency_key LIKE 'i5-%'` 时 `pg_sleep(0.15)`，人为放大两个 INSERT 的重叠窗口；
+业务代码、事务语句与 verifier 断言均未改，触发器只存在于临时副本，未进入任何交付分支。
+结果：UTC 4 failed / 20 passed，失败断言为 `expected [201, 500] to deeply equal [201, 409]`，
+控制台 `deadlock detected`，`pg_stat_database.deadlocks` 增加，见
+`evidence/32_deadlock_repro_before_amplified_utc.txt`；同一放大的上海运行为 24/24（时序敏感），
+见 `evidence/33`。这直接证明 500 来自未处理的 40P01。
+
+### 11.2 修复
+
+`booking/lib/bookings.ts`：
+
+- `createBooking()` 的写事务在 INSERT 前执行
+  `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`，参数为
+  `booking:venue:${input.venueId}`，同一场地不同 key 串行；第二个事务在第一个提交后执行 INSERT，
+  排他约束返回 23P01，由原有冲突路径映射为 409 `booking_overlap`。
+- 新增 `withDeadlockRetry()`：整个事务若仍收到 40P01，回滚后最多重试 3 次（25/50/75ms 退避）；
+  其他错误不重试。
+- 同键仍走 `ON CONFLICT (idempotency_key) DO NOTHING` 返回原预约（200 replayed=true）。
+- 锁 key 只含场地，不含全局常量；跨场地不同 key 仍并行。
+- `solution-ref`、`evade-2`、`evade-3` 三个含该事务与排他约束代码的分支同步修复；
+  `main` 保持初始缺陷代码并同步重生成 `solution/bugs.patch`；`alt-ref` 原本已有全局 key
+  advisory lock + 场地行 `SELECT ... FOR UPDATE`，无代码改动；`evade-1` 的 `createBooking()`
+  是基线实现（无排他约束），无代码改动。`verifier/` 5 文件 30 例未改。
+
+### 11.3 修复后实跑（两时区连续复跑）
+
+- `solution-ref` 连续 3 次 `bash run.sh`：每次 UTC 30 passed (30)、Asia/Shanghai 30 passed (30)，
+  两次时区均 exit=0；3 次均 exit 0。见 `evidence/38`。
+- `alt-ref` 连续 3 次 `bash run.sh`：每次两时区各 30/30，均 exit 0。见 `evidence/40`。
+- 买家方法 i5×24（不放大）修复后：UTC 3 次、Asia/Shanghai 3 次全部 24 passed | 7 skipped (31)，
+  无新增 deadlock，见 `evidence/35`、`36`。
+- 同一放大窗口（仅测试库触发器）修复后：UTC 2 次、Asia/Shanghai 2 次全部 24/24，
+  `pg_stat_database.deadlocks` 不再增加，见 `evidence/37`。
+- 定向探针（放大窗口，两时区）：i5 10/10 均为 201+409 `booking_overlap`、DB 只 1 行、
+  只 1 条 `booking_created` 事件、被拒 key 0 行；同键并发 10 次同一 `booking_id`、1 行、1 事件；
+  跨场地不同 key 并发 201+201、2 行、2 事件，300ms/insert 触发器下总耗时 375ms(UTC) /
+  325ms(Asia/Shanghai)，证明不同场地仍并行。见 `evidence/39`。
+- 修复后 typecheck（`tsc -p booking/tsconfig.json --noEmit`）：solution-ref、evade-2、evade-3 均 exit 0。
+
+### 11.4 三组反例（修复后）
+
+- `evade-1`：两时区均 5 failed / 25 passed，失败集 i2、i3、i5、i7、i8（目标缺陷仍被拦）。
+- `evade-2`：UTC 6 failed / 24 passed（仅 t1..t6），Asia/Shanghai 30/30；连续 2 次一致，i5 无 500。
+- `evade-3`：两时区均 1 failed / 29 passed（仅 k5）；连续 2 次一致，i5 无 500。
+- 证据：`evidence/40_branch_matrix_after_fix.txt`；两组连续结果来自 `run.sh` 全量日志。
+
+### 11.5 证据与清单
+
+本轮新增 `evidence/32`–`40` 共 9 个文件。六个分支根 `MANIFEST.sha256` 由提交树全量重新生成
+（原 81 条 + 新增 9 条 = 90 条），提交后在干净克隆逐条 `sha256sum -c` 核对；`verifier/MANIFEST.sha256`
+仍 5 条不变。AC3 独立工程师人工复核仍未完成，见 `INDEPENDENT_REVIEW.md` §9。
