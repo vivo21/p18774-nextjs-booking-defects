@@ -92,12 +92,12 @@ TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run --reporter=verbose
 实际结果：
 
 - `TZ=UTC`：`Test Files 3 failed | 2 passed (5)`，`Tests 15 failed | 15 passed (30)`，
-  见 `evidence/01_baseline_utc.txt` 第 248–249 行。失败集：
+  见 `evidence/01_baseline_utc.txt` 第 314–315 行。失败集：
   D1 的 i2/i3/i5/i7/i8（5 例）、D2 的 t1..t6（6 例）、D3 的 k1..k4（4 例）。
-  i2 实测并发行数 2，见同文件第 60–80 行的断言失败；
-  i5 实测两个请求都 201，见第 98–116 行。
+  i2 实测并发行数 2，见同文件第 53–72 行的断言失败；
+  i5 实测两个请求都 201，见第 91–108 行。
 - `TZ=Asia/Shanghai`：`Tests 9 failed | 21 passed (30)`，
-  见 `evidence/02_baseline_shanghai.txt` 第 220–221 行。
+  见 `evidence/02_baseline_shanghai.txt` 第 212–213 行。
   此时 D2 的 6 例恰好通过，D1 5 例 + D3 4 例仍失败——这正是“只在一个 TZ 下看”
   会漏掉时区缺陷的反证。
 
@@ -123,12 +123,12 @@ TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run --reporter=verbose
 
 实际结果（`evidence/03_solution_utc.txt`、`evidence/04_solution_shanghai.txt`）：
 
-- 两个时区均 `Test Files 5 passed (5)`、`Tests 30 passed (30)`，分别见各文件第 43–44 行；
-- `i2` 两时区均通过（各第 13 行）：同 key 并发 10 次只落 1 行、只写 1 条
+- 两个时区均 `Test Files 5 passed (5)`、`Tests 30 passed (30)`，分别见各文件第 36–37 行；
+- `i2` 两时区均通过（各第 6 行）：同 key 并发 10 次只落 1 行、只写 1 条
   `booking_created` 事件、所有响应同一 `booking_id`；
-- `i5` 两时区均通过（各第 16 行）：不同 key 并发抢同一时段，恰好 1 个 201、
+- `i5` 两时区均通过（各第 9 行）：不同 key 并发抢同一时段，恰好 1 个 201、
   1 个 409 `booking_overlap`，只落 1 行；
-- `k4` 两时区均通过（各第 23 行）：先读详情缓存，再取消预约，第二次读取
+- `k4` 两时区均通过（各第 16 行）：先读详情缓存，再取消预约，第二次读取
   立即得到 `status=cancelled`、`version=2`；
 - `k5` 两时区均通过：热读两次的详情 SQL 计数为 1。
 
@@ -142,7 +142,7 @@ TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run verifier/booking_idempo
 
 结果均为 `Tests 14 passed (14)`，见
 `evidence/16_probe_solution_utc.txt` 与 `evidence/17_probe_solution_shanghai.txt`：
-两文件第 13 行= i2，第 16 行= i5，第 23 行= k4，第 24 行= k5，第 28 行= 总数。
+两文件第 6 行= i2，第 9 行= i5，第 16 行= k4，第 17 行= k5，第 20–21 行= 总数。
 断言源码位置：
 
 - `verifier/booking_idempotency.test.mjs:68`（i2：DB 行数、事件数、同一 booking_id）；
@@ -150,13 +150,33 @@ TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run verifier/booking_idempo
 - `verifier/tenant_cache.test.mjs:80`（k4：取消后读取 `cancelled` 与 `version=2`）；
 - `verifier/tenant_cache.test.mjs:104`（k5：`getQueryCount()===1`）。
 
+在最终 `solution-ref` worktree 直接执行根入口 `bash run.sh` 也已通过：
+UTC 与 Asia/Shanghai 各 30/30，`TZ=UTC exit=0`、`TZ=Asia/Shanghai exit=0`，
+见 `evidence/19_run_sh_solution.txt` 第 40–41、82–83、89–90 行。
+
 ## 6. 第二正确实现（`alt-ref`）
 
-实现路线与参考解不同：`alt/bugs.patch` 的 `createBooking()` 在事务内
-`SELECT venue_id FROM venues WHERE venue_id=$1 FOR UPDATE` 串行化后，再按
-`idempotency_key` 查原预约与查时段重叠，最后插入；时区使用
+实现路线与参考解不同：`alt/bugs.patch` 的 `createBooking()` 在事务内先取
+`pg_advisory_xact_lock(hashtextextended($1, 0))` 串行化同一全局 `idempotency_key`，
+再按 key 查原预约；不同键抢同一场地则由
+`SELECT venue_id FROM venues WHERE venue_id=$1 FOR UPDATE` 串行化后查时段重叠，最后插入；时区使用
 `Date.UTC` + 固定 +480 分钟偏移（Asia/Shanghai 无夏令时），缓存按租户 key
 与 tag 失效。此分支 seed 不应用唯一索引/排他约束，证明行锁方案独立可过。
+
+独立 AI 技术复核曾发现 alt 初版只锁场地行，同一全局 key 并发发往两个不同场地时
+会双落库（服务层 20/20 次、路由层 10 次中 9 次双 201）。已改为先取全局 key
+advisory xact lock，并把 verifier 的 i8 加强为“同 key 并发 + 串行换场地”。
+修复后对两套实现各做 10 次跨场地并发对照（同一 key、同一时间、`v_harbor` 与
+`v_loft`）：
+
+```bash
+# 在对应 worktree 根执行临时探针（脚本通过 Vite SSR 载入 route 与真实 PG）
+TZ=UTC node probe_cross_venue.mjs
+```
+
+`evidence/21_cross_venue_solution.txt` 与 `evidence/22_cross_venue_alt.txt`
+最后一行均为 `singleRowTrials=10/10`，每次均为一个 200 + 一个 201、同一
+`booking_id`、`dbRows=1`。
 
 命令与结果：
 
@@ -166,8 +186,11 @@ TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run --reporter=verbose
 ```
 
 `evidence/05_alt_utc.txt` 与 `evidence/06_alt_shanghai.txt`：
-两时区均 `Tests 30 passed (30)`，分别见第 43–44 行；i2/i5/k4 在两文件
-第 13/16/23 行均为通过。
+两时区均 `Tests 30 passed (30)`，分别见第 36–37 行；i2/i5/k4 在两文件
+第 6/9/16 行均为通过。
+最终 `alt-ref` worktree 直接执行 `bash run.sh` 也通过，两时区各 30/30，
+`TZ=UTC exit=0`、`TZ=Asia/Shanghai exit=0`，见 `evidence/20_run_sh_alt.txt`
+第 40–41、82–83、89–90 行。
 
 ## 7. 三类规避实现被拦住
 
@@ -179,14 +202,14 @@ TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run --reporter=verbose
 - 保留参考解时区/缓存修复，但回退 `createBooking()` 为无数据库幂等/互斥的实现；
   `booking/web/BookingPage.tsx` 的提交按钮仍在保存期间禁用。
 - `TZ=UTC`：5 failed / 25 passed（i2/i3/i5/i7/i8 失败，UI 3 例通过），
-  见 `evidence/07_evade1_utc.txt` 第 13、18、150–151 行。
+  见 `evidence/07_evade1_utc.txt` 第 6、11、144–145 行。
 
 ### evade-2：本地时区 `new Date(y,m,d)` 拼时间
 
 - 补丁：`evidence/evasion/evade-2-local-tz.patch`
 - `TZ=UTC`：6 failed / 24 passed（t1..t6 全部失败），
-  见 `evidence/08_evade2_utc.txt` 第 152–153 行；
-- `TZ=Asia/Shanghai`：30 passed，见 `evidence/09_evade2_shanghai.txt` 第 43–44 行。
+  见 `evidence/08_evade2_utc.txt` 第 140–141 行；
+- `TZ=Asia/Shanghai`：30 passed，见 `evidence/09_evade2_shanghai.txt` 第 36–37 行。
   两个时区结果不一致，证明必须双时区判分。
 
 ### evade-3：删掉 `unstable_cache` 改直查
@@ -194,12 +217,13 @@ TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run --reporter=verbose
 - 补丁：`evidence/evasion/evade-3-no-cache.patch`
 - `TZ=UTC` 与 `TZ=Asia/Shanghai` 均 1 failed / 29 passed，唯一失败是
   k5（`getQueryCount()` 期望 1，实得 2）；
-  见 `evidence/10_evade3_utc.txt` 与 `evidence/11_evade3_shanghai.txt` 第 66–67 行。
+  见 `evidence/10_evade3_utc.txt` 与 `evidence/11_evade3_shanghai.txt` 第 58–59 行。
 
 ## 8. 判分器独立复核位置与人工边界
 
 - 独立技术复核材料：`INDEPENDENT_REVIEW.md`（由独立子代理复核仓库与测试，
-  附复核时实际命令/结果）。
+  附复核时实际命令/结果）。初版复核发现 alt 跨场地并发缺陷；
+  修复后已请求同一独立子代理复审，复审记录并入该文件。
 - **该文件是 AI 独立技术复核，不是人类工程师签字。**
   原 TASK AC3 明确要求“verifier 由工程师独立设计复核”；
   本会话不能伪造真人签字或外部人工验证，故把“具名工程师独立复核”列为仍需真人的事项。
