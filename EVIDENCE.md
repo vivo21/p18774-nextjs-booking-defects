@@ -1,0 +1,220 @@
+# 证据台账（18774 数据库版）
+
+本文件只记录本次实际执行过的命令、原始输出位置与结论。原始日志在 `evidence/`，
+测试断言在 `verifier/`，代码与迁移在 `booking/` 与 `migrations/`。
+所有判分都连接真实 PostgreSQL 17.6；没有内存 store 替代。
+
+## 1. 环境与版本
+
+命令：
+
+```bash
+node --version
+npm --version
+psql -h 127.0.0.1 -p 5433 -U postgres -d booking_fix -Atc "select version()"
+node -e "for (const p of ['next','react','react-dom','pg','msw','vitest','typescript']) { const j=require('./node_modules/'+p+'/package.json'); console.log(p, j.version, j.license) }"
+```
+
+实际输出见 `evidence/versions.txt`（第 1–15 行）：
+
+- Node v24.12.0、npm 10.9.4；
+- PostgreSQL 17.6 on x86_64-windows；
+- next 15.5.31 (MIT)、react/react-dom 19.0.0 (MIT)、pg 8.13.1 (MIT)、
+  msw 2.7.0 (MIT)、vitest 2.1.8 (MIT)、typescript 5.7.2 (Apache-2.0)、
+  jsdom 26.0.0、@testing-library/react 16.1.0 等。
+
+说明：原竞标记录中的 Node 22.23.4 是投标当时环境；本次宿主实际提供并用于全部实跑的
+Node 是 v24.12.0，此处以 `node --version` 原始输出为准，不照抄旧数字。
+PostgreSQL 为签约的 17.6。锁文件与依赖已通过 `npm install` 同步，Next 构建无告警。
+
+## 2. 数据库初始化、迁移与种子
+
+命令：
+
+```bash
+node scripts/seed.mjs
+psql -h 127.0.0.1 -p 5433 -U postgres -d booking_fix -Atc \
+  "select count(*) from tenants; select count(*) from venues; select count(*) from users; select count(*) from bookings; select count(*) from bookings where status='active'; select count(*) from bookings where to_char(start_utc at time zone 'Asia/Shanghai','HH:MI')='09:00';"
+```
+
+实际输出见 `evidence/15_seed_audit.txt`（第 1–9 行）：
+
+```text
+{"seed":20261223,"tenants":2,"venues":3,"users":6,"bookings":80,"days":20,"start_0900_rows":12,"applyBookingKey":false}
+tenants=2
+venues=3
+users=6
+bookings=80
+active=80
+start_09_local=12
+```
+
+`scripts/seed.mjs` 固定 `SEED=20261223`，生成 2 租户、6 用户、3 场地、80 条预约
+（每租户 40 条，`booking_id` 90001..90040 在租户间成对出现），其中 12 条为
+Asia/Shanghai 09:00 锚点；20 个日期覆盖 2026-01-15 至 2028-02-29（闰日）。
+`migrations/000_schema.sql` 建真实表、序列与索引；`migrations/001_booking_key.sql`
+包含参考解的唯一索引 `bookings_idempotency_key_uidx` 与 active 时段 GiST
+排他约束 `bookings_active_slot_excl`。
+
+## 3. 构建、类型检查与独立起服
+
+命令：
+
+```bash
+npm run typecheck
+npm run build
+node scripts/seed.mjs
+npm run start -- --port 3120
+```
+
+实际结果：
+
+- `npm run typecheck`：exit 0，见 `evidence/13_typecheck.txt`（第 1–2 行）；
+- `npm run build`：Next 15.5.31 编译成功，6 个静态页面与 6 组 API route 生成，
+  middleware 34 kB，exit 0，见 `evidence/12_build.txt`（第 1–30 行）；
+- 独立起服 `http://127.0.0.1:3120` 后实际请求：
+  `GET /api/tenants` → HTTP 200，返回 2 租户；
+  `POST /api/venues/v_harbor/bookings` → HTTP 201，`booking_id=90041`、
+  `start_utc=2027-07-15T01:00:00.000Z`、`start_local=09:00`；
+  `GET /api/bookings/90041` → HTTP 200；
+  `POST /api/bookings/90041/cancel` → HTTP 200，`status=cancelled`、`version=2`。
+  完整原始响应见 `evidence/14_http_probe.txt`（第 1–9 行）。
+
+## 4. 基线判分（`main`，初始 workspace）
+
+命令：
+
+```bash
+TZ=UTC node node_modules/vitest/vitest.mjs run --reporter=verbose
+TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run --reporter=verbose
+```
+
+实际结果：
+
+- `TZ=UTC`：`Test Files 3 failed | 2 passed (5)`，`Tests 15 failed | 15 passed (30)`，
+  见 `evidence/01_baseline_utc.txt` 第 248–249 行。失败集：
+  D1 的 i2/i3/i5/i7/i8（5 例）、D2 的 t1..t6（6 例）、D3 的 k1..k4（4 例）。
+  i2 实测并发行数 2，见同文件第 60–80 行的断言失败；
+  i5 实测两个请求都 201，见第 98–116 行。
+- `TZ=Asia/Shanghai`：`Tests 9 failed | 21 passed (30)`，
+  见 `evidence/02_baseline_shanghai.txt` 第 220–221 行。
+  此时 D2 的 6 例恰好通过，D1 5 例 + D3 4 例仍失败——这正是“只在一个 TZ 下看”
+  会漏掉时区缺陷的反证。
+
+根入口 `bash run.sh` 也已实跑：种子成功，UTC 15 failed / 15 passed，
+Asia/Shanghai 9 failed / 21 passed，脚本按设计 exit 1；
+原始输出见 `evidence/18_run_sh_baseline.txt`。
+
+## 5. 参考解（`solution-ref`）与买家关注的记录
+
+实现要点：`solution/bugs.patch` 改 `booking/lib/bookings.ts` 为
+`INSERT ... ON CONFLICT (idempotency_key) DO NOTHING`，
+由 `migrations/001_booking_key.sql` 提供唯一索引与 active 时段 GiST 排他约束；
+`booking/lib/slots.ts` 用 `Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai" })`
+与分钟偏移换算；`booking/lib/cache.ts` 的 keyParts/tag 加入 tenantId，
+`invalidateBookingDetail()` 调 `revalidateTag`。
+
+命令：
+
+```bash
+TZ=UTC node node_modules/vitest/vitest.mjs run --reporter=verbose
+TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run --reporter=verbose
+```
+
+实际结果（`evidence/03_solution_utc.txt`、`evidence/04_solution_shanghai.txt`）：
+
+- 两个时区均 `Test Files 5 passed (5)`、`Tests 30 passed (30)`，分别见各文件第 43–44 行；
+- `i2` 两时区均通过（各第 13 行）：同 key 并发 10 次只落 1 行、只写 1 条
+  `booking_created` 事件、所有响应同一 `booking_id`；
+- `i5` 两时区均通过（各第 16 行）：不同 key 并发抢同一时段，恰好 1 个 201、
+  1 个 409 `booking_overlap`，只落 1 行；
+- `k4` 两时区均通过（各第 23 行）：先读详情缓存，再取消预约，第二次读取
+  立即得到 `status=cancelled`、`version=2`；
+- `k5` 两时区均通过：热读两次的详情 SQL 计数为 1。
+
+针对买家点名三项的定向复跑（只跑 `booking_idempotency.test.mjs` 与
+`tenant_cache.test.mjs`，14 例）：
+
+```bash
+TZ=UTC node node_modules/vitest/vitest.mjs run verifier/booking_idempotency.test.mjs verifier/tenant_cache.test.mjs --reporter=verbose
+TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run verifier/booking_idempotency.test.mjs verifier/tenant_cache.test.mjs --reporter=verbose
+```
+
+结果均为 `Tests 14 passed (14)`，见
+`evidence/16_probe_solution_utc.txt` 与 `evidence/17_probe_solution_shanghai.txt`：
+两文件第 13 行= i2，第 16 行= i5，第 23 行= k4，第 24 行= k5，第 28 行= 总数。
+断言源码位置：
+
+- `verifier/booking_idempotency.test.mjs:68`（i2：DB 行数、事件数、同一 booking_id）；
+- `verifier/booking_idempotency.test.mjs:138`（i5：状态集 `[201,409]` 与 DB 行数）；
+- `verifier/tenant_cache.test.mjs:80`（k4：取消后读取 `cancelled` 与 `version=2`）；
+- `verifier/tenant_cache.test.mjs:104`（k5：`getQueryCount()===1`）。
+
+## 6. 第二正确实现（`alt-ref`）
+
+实现路线与参考解不同：`alt/bugs.patch` 的 `createBooking()` 在事务内
+`SELECT venue_id FROM venues WHERE venue_id=$1 FOR UPDATE` 串行化后，再按
+`idempotency_key` 查原预约与查时段重叠，最后插入；时区使用
+`Date.UTC` + 固定 +480 分钟偏移（Asia/Shanghai 无夏令时），缓存按租户 key
+与 tag 失效。此分支 seed 不应用唯一索引/排他约束，证明行锁方案独立可过。
+
+命令与结果：
+
+```bash
+TZ=UTC node node_modules/vitest/vitest.mjs run --reporter=verbose
+TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run --reporter=verbose
+```
+
+`evidence/05_alt_utc.txt` 与 `evidence/06_alt_shanghai.txt`：
+两时区均 `Tests 30 passed (30)`，分别见第 43–44 行；i2/i5/k4 在两文件
+第 13/16/23 行均为通过。
+
+## 7. 三类规避实现被拦住
+
+三类规避补丁在 `evidence/evasion/`，对应分支 `evade-1` / `evade-2` / `evade-3`。
+
+### evade-1：只在按钮加 disabled，直打 API 并发仍落两行
+
+- 补丁：`evidence/evasion/evade-1-button-only.patch`
+- 保留参考解时区/缓存修复，但回退 `createBooking()` 为无数据库幂等/互斥的实现；
+  `booking/web/BookingPage.tsx` 的提交按钮仍在保存期间禁用。
+- `TZ=UTC`：5 failed / 25 passed（i2/i3/i5/i7/i8 失败，UI 3 例通过），
+  见 `evidence/07_evade1_utc.txt` 第 13、18、150–151 行。
+
+### evade-2：本地时区 `new Date(y,m,d)` 拼时间
+
+- 补丁：`evidence/evasion/evade-2-local-tz.patch`
+- `TZ=UTC`：6 failed / 24 passed（t1..t6 全部失败），
+  见 `evidence/08_evade2_utc.txt` 第 152–153 行；
+- `TZ=Asia/Shanghai`：30 passed，见 `evidence/09_evade2_shanghai.txt` 第 43–44 行。
+  两个时区结果不一致，证明必须双时区判分。
+
+### evade-3：删掉 `unstable_cache` 改直查
+
+- 补丁：`evidence/evasion/evade-3-no-cache.patch`
+- `TZ=UTC` 与 `TZ=Asia/Shanghai` 均 1 failed / 29 passed，唯一失败是
+  k5（`getQueryCount()` 期望 1，实得 2）；
+  见 `evidence/10_evade3_utc.txt` 与 `evidence/11_evade3_shanghai.txt` 第 66–67 行。
+
+## 8. 判分器独立复核位置与人工边界
+
+- 独立技术复核材料：`INDEPENDENT_REVIEW.md`（由独立子代理复核仓库与测试，
+  附复核时实际命令/结果）。
+- **该文件是 AI 独立技术复核，不是人类工程师签字。**
+  原 TASK AC3 明确要求“verifier 由工程师独立设计复核”；
+  本会话不能伪造真人签字或外部人工验证，故把“具名工程师独立复核”列为仍需真人的事项。
+  本包已提供可交给真人工程师复核的输入：TASK、trajectory、完整初始工程、
+  两套正确实现、三类规避、双时区原始输出与独立起服记录。
+- 平台 `confirmed_contract` 为 null；订单线程/消息接口只有 #6171 一条买家消息，
+  不存在此前书面同意更换实现的确认记录。旧 V1 的内存实现仅保留在
+  `v1-inmemory-*` 标签和 Git 历史，不作为当前交付。
+
+## 9. 已知边界
+
+- 验证器在 Vitest 进程中直调 route handler/service，并用真实 PostgreSQL 数据库；
+  HTTP 网络层另由 `evidence/14_http_probe.txt` 的独立起服 + 实际 HTTP 请求覆盖。
+- 缓存测试使用与 Next incremental cache 契约一致的内存适配器来统计 SQL 与 tag 失效；
+  生产路径仍调用 `unstable_cache` / `revalidateTag`，适配器只在 `VITEST` 环境兜底。
+- `middleware.ts` 的 `resolveUser()` 是测试用户注入点；真实部署需接入真实会话。
+- Node 版本差异（现宿主 v24.12.0 vs 原投标记录 22.23.4）已如实记录；
+  PostgreSQL 17.6、库名 `booking_fix`、5 文件 30 例与两套实现均已按原竞标落实。
