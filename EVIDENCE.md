@@ -195,6 +195,16 @@ TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run --reporter=verbose
 ## 7. 三类规避实现被拦住
 
 三类规避补丁在 `evidence/evasion/`，对应分支 `evade-1` / `evade-2` / `evade-3`。
+`evade-1-button-only.patch` 重生成后与原文件逐字节一致（业务文件未再变化），对当前 `main`
+应用后与 `evade-1` 的 25 个业务文件逐字节一致。`evade-2-local-tz.patch` 与
+`evade-3-no-cache.patch` 已按买家 #6658 要求从当前 `main`（`a7d4d024a4d8`，含 #6506
+死锁修复后的参考解补丁）分别重生成到对应分支（`evade-2`、`evade-3`）：在全新 `main`
+副本应用后 `booking/`、`scripts/`、`migrations/` 25 个业务文件逐字节一致、`verifier/`
+6 个判分器文件（5 测试文件 + 清单）不变，核对命令与输出见
+`evidence/41_evasion_patch_resync.txt`。#6506 修复前生成的旧补丁只作历史证据，保留在
+`evidence/evasion/historical/`，其 `booking/lib/bookings.ts` 是旧版（SHA-256 前缀
+`5696af5d9f5b`，缺按场地事务锁）；现分支该文件为 `b4ad862071fe`。复验当前分支请使用
+`evidence/evasion/` 根下的现版补丁。
 
 ### evade-1：只在按钮加 disabled，直打 API 并发仍落两行
 
@@ -206,18 +216,22 @@ TZ=Asia/Shanghai node node_modules/vitest/vitest.mjs run --reporter=verbose
 
 ### evade-2：本地时区 `new Date(y,m,d)` 拼时间
 
-- 补丁：`evidence/evasion/evade-2-local-tz.patch`
+- 补丁：`evidence/evasion/evade-2-local-tz.patch`（#6658 从当前 `main` 到 `evade-2` 重生成）
+- 历史旧版（仅存档，对应 #6506 修复前）：`evidence/evasion/historical/evade-2-local-tz.pre-6506.patch`
 - `TZ=UTC`：6 failed / 24 passed（t1..t6 全部失败），
-  见 `evidence/08_evade2_utc.txt` 第 140–141 行；
+  见 `evidence/08_evade2_utc.txt` 第 140–141 行；#6506 修复后结果见
+  `evidence/40_branch_matrix_after_fix.txt` 第 13–14 行与本轮 `evidence/41` 第 4 节；
 - `TZ=Asia/Shanghai`：30 passed，见 `evidence/09_evade2_shanghai.txt` 第 36–37 行。
   两个时区结果不一致，证明必须双时区判分。
 
 ### evade-3：删掉 `unstable_cache` 改直查
 
-- 补丁：`evidence/evasion/evade-3-no-cache.patch`
+- 补丁：`evidence/evasion/evade-3-no-cache.patch`（#6658 从当前 `main` 到 `evade-3` 重生成）
+- 历史旧版（仅存档，对应 #6506 修复前）：`evidence/evasion/historical/evade-3-no-cache.pre-6506.patch`
 - `TZ=UTC` 与 `TZ=Asia/Shanghai` 均 1 failed / 29 passed，唯一失败是
   k5（`getQueryCount()` 期望 1，实得 2）；
-  见 `evidence/10_evade3_utc.txt` 与 `evidence/11_evade3_shanghai.txt` 第 58–59 行。
+  见 `evidence/10_evade3_utc.txt` 与 `evidence/11_evade3_shanghai.txt` 第 58–59 行；
+  #6506 修复后结果见 `evidence/40` 第 16–17 行与本轮 `evidence/41` 第 4 节。
 
 ## 8. 判分器独立复核位置与人工边界
 
@@ -420,3 +434,32 @@ PostgreSQL 17.6；裸跑 2 并发 288 轮（4×UTC + 4×Asia/Shanghai 的 24 例
 本轮新增 `evidence/32`–`40` 共 9 个文件。六个分支根 `MANIFEST.sha256` 由提交树全量重新生成
 （原 81 条 + 新增 9 条 = 90 条），提交后在干净克隆逐条 `sha256sum -c` 核对；`verifier/MANIFEST.sha256`
 仍 5 条不变。AC3 独立工程师人工复核仍未完成，见 `INDEPENDENT_REVIEW.md` §9。
+
+## 12. 买家 #6658：两份反例补丁按当前 main 重生成（2026-12-30）
+
+- 核实：把 `evidence/evasion/evade-2-local-tz.patch`、`evade-3-no-cache.patch` 分别应用到
+  当前 `main`（`a7d4d024a4d8`）的全新副本后，与对应分支对比 `booking/`、`scripts/`、
+  `migrations/` 25 个业务文件，只有 `booking/lib/bookings.ts` 不一致：旧补丁产物
+  SHA-256 前缀 `5696af5d9f5b`，当前 `evade-2`/`evade-3` 分支为 `b4ad862071fe`。
+  原因是 #6506 死锁修复后只刷新了 `solution/bugs.patch`，遗漏这两份规避补丁。买家指出属实。
+- 重生成（仓库根，以当前 `main` 为源、对应分支为目标，只取业务路径）：
+  `git diff origin/main origin/evade-2 -- booking scripts migrations > evidence/evasion/evade-2-local-tz.patch`；
+  `git diff origin/main origin/evade-3 -- booking scripts migrations > evidence/evasion/evade-3-no-cache.patch`。
+  `evade-1-button-only.patch` 用同法重生成后与现有文件逐字节一致，未改动。
+- 核对：两份现版补丁分别在 `main` 全新副本 `git apply --check` 与 `git apply` 均 exit 0；
+  应用后 25/25 业务文件与对应分支逐字节一致，`verifier/` 6/6 文件（5 测试文件 +
+  `verifier/MANIFEST.sha256`）与 `main`、分支均不变；`solution/bugs.patch`、`alt/bugs.patch`
+  未改。命令与原始输出见 `evidence/41_evasion_patch_resync.txt` 第 1–3 节。
+- 历史保留：旧补丁不删除，归档为 `evidence/evasion/historical/evade-2-local-tz.pre-6506.patch`
+  与 `evidence/evasion/historical/evade-3-no-cache.pre-6506.patch`，并在 §7 与文件名标明
+  对应 #6506 修复前旧版、只作历史证据；当前树 `evidence/evasion/` 根下为现版补丁。
+- 双时区结果（本轮实跑，Node v24.12.0、npm 11.21.3、PostgreSQL 17.6，隔离测试库；
+  `DATABASE_URL=<isolated DB> NODE_BIN=<node.exe> bash run.sh`）：
+  `evade-1` 两时区均 5 failed / 25 passed（i2、i3、i5、i7、i8），`TZ=UTC exit=1`、
+  `TZ=Asia/Shanghai exit=1`；`evade-2` UTC 6 failed / 24 passed（t1..t6）、
+  Asia/Shanghai 30 passed（30），`TZ=UTC exit=1`、`TZ=Asia/Shanghai exit=0`；
+  `evade-3` 两时区均 1 failed / 29 passed（k5），`TZ=UTC exit=1`、
+  `TZ=Asia/Shanghai exit=1`。原始摘要见 `evidence/41` 第 4 节。
+- 清单：本轮新增 `evidence/41` 与两份旧版归档，六个分支根 `MANIFEST.sha256` 由 90 条更新为
+  93 条，提交后在干净克隆逐条 `sha256sum -c` 核对；`verifier/MANIFEST.sha256` 仍 5 条不变。
+  AC3 独立真人工程师复核仍待确认，本轮不重复提交 AI 自查，不改平台 V1 状态。
