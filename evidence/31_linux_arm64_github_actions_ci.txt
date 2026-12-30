@@ -1,0 +1,46 @@
+p18774 买家 #6434：Linux ARM64 实际空缓存安装与双时区执行
+
+日期：2026-12-30（Asia/Shanghai）
+运行：GitHub Actions workflow arm64-clean-6434，run 52724056776，结论 success
+URL：https://github.com/vivo21/p18774-nextjs-booking-defects/actions/runs/52724056776
+工作流临时分支：verify-arm64-6434（不属于六个交付分支；日志回读后删除）
+运行器：GitHub hosted ubuntu-24.04-arm，Ubuntu 24.04.5，aarch64
+Node：v24.12.0；PostgreSQL：17.6（postgres:17.6 容器，127.0.0.1:5433，库 booking_fix）
+每个 job：全新 checkout（无 node_modules）；npm ci --ignore-scripts --no-audit --no-fund --cache <空目录>；随后一次 bash run.sh。
+以下为 gh run view 52724056776 --log 的原始日志摘录，仅去除 GitHub 时间戳前缀与终端颜色控制标记。
+
+===== alt-ref npm 10.9.4 =====
+Linux runnervm0bzw9 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux
+v24.12.0
+10.9.4
+added 259 packages in 9s
+ Test Files  5 passed (5)
+      Tests  30 passed (30)
+ Test Files  5 passed (5)
+      Tests  30 passed (30)
+TZ=UTC exit=0
+TZ=Asia/Shanghai exit=0
+
+===== alt-ref npm 11.21.3 =====
+Linux runnervm0bzw9 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux
+v24.12.0
+11.21.3
+added 257 packages in 10s
+ Test Files  5 passed (5)
+      Tests  30 passed (30)
+ Test Files  5 passed (5)
+      Tests  30 passed (30)
+TZ=UTC exit=0
+TZ=Asia/Shanghai exit=0
+
+===== solution-ref npm 11.21.3 =====
+Linux runnervm0bzw9 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux
+v24.12.0
+11.21.3
+added 257 packages in 9s
+ Test Files  5 passed (5)
+      Tests  30 passed (30)
+ Test Files  5 passed (5)
+      Tests  30 passed (30)
+TZ=UTC exit=0
+TZ=Asia/Shanghai exit=0
