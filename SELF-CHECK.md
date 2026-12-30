@@ -1,48 +1,70 @@
-# 自查记录（p18774 题包）
+# 自查记录（18774 数据库版）
 
-自查时间 2026-12-24（含当日复核轮）。以下为本机实测结论。
+自查时间：2026-12-30。以下结论均来自本仓库本次实际命令与原始输出。
+原 V1 内存实现（commit `22521610a4d8b0de37879b7bc23aedcabf7e400f`）不是本版交付；
+其历史保留在 `v1-inmemory-*` 标签，避免删除原有审查历史。
 
-## 1. 判分账自洽性
+## 1. 竞标承诺 → 交付物/文件 → 测试/证据
 
-- main：11 failed / 21 passed (32)。挂的案例与三缺陷一一对应：i1–i3 / t1–t5 / k1,k2,k4。
-- 契约 7 + 回归 7 + 前端 5 + i4 + k3 = 21 例在带缺陷的 workspace 上通过。
-- solution-ref / alt-ref：同一 verifier 各自 32 passed，两实现零共享修复代码。
-- evade-1/2 各挂 1 例（i2 / t3）；evade-3 挂 2 例（k2 新建、k4 取消）。
+| # | 竞标原文可验收承诺 | 交付物 / 文件 | 测试 / 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| 1 | `TASK.md` 题面、3 轮 `trajectory.md` | `TASK.md`；`trajectory.md`（第 1 轮重复预约、第 2 轮时区、第 3 轮缓存隔离与热读） | 文档逐条覆盖 D1/D2/D3；`evidence/` 对应三轮结果 | 已交 |
+| 2 | `booking/`：Next.js 15 App Router + React 19 + pg 8 + PostgreSQL 17.6 | `booking/` 18 个源文件（app/lib/web/middleware）；根 `package.json` 锁定 next 15.5.31、react 19.0.0、pg 8.13.1 | `evidence/versions.txt`；`npm run build` exit 0（`evidence/12_build.txt`）；`14_http_probe.txt` 实际 HTTP | 已交 |
+| 3 | `migrations/001_booking_key.sql` 建唯一索引；`booking_fix` 数据库 | `migrations/000_schema.sql`、`migrations/001_booking_key.sql`；`scripts/seed.mjs` 默认库 `booking_fix` | `solution-ref` 上 `grep` 可读出唯一索引与 GiST 约束；`evidence/15_seed_audit.txt` 真实 PG 87 行统计；解决 30/30 | 已交 |
+| 4 | `scripts/seed.mjs` 固定 `SEED=20261223`，2 租户、6 用户、3 场地、80 条预约、12 条同时段记录 | `scripts/seed.mjs` | `evidence/15_seed_audit.txt`：tenants=2、users=6、venues=3、bookings=80、start_09_local=12 | 已交 |
+| 5 | `solution/bugs.patch`；参考解在 `lib/bookings.ts` 用 `ON CONFLICT`，`lib/slots.ts` 用 Intl，`lib/cache.ts` 带 tenant key + `revalidateTag` | `solution/bugs.patch`；`solution-ref` 分支 | `evidence/03_solution_utc.txt`、`04_solution_shanghai.txt` 均 30/30；补丁 `git apply --check` 通过 | 已交 |
+| 6 | 第二套正确实现：事务内 `SELECT … FOR UPDATE` 对照唯一索引 `ON CONFLICT` | `alt/bugs.patch`；`alt-ref` 分支 | `evidence/05_alt_utc.txt`、`06_alt_shanghai.txt` 均 30/30；alt seed 不应用 001，仍全过 | 已交 |
+| 7 | verifier 5 个测试文件、30 例：幂等 8 + 时区 6 + 缓存 6 + 回归 7 + UI 3 | `verifier/booking_idempotency.test.mjs`（8）、`timezone_slots.test.mjs`（6）、`tenant_cache.test.mjs`（6）、`regression_existing.test.mjs`（7）、`conflict_ui.test.jsx`（3） | `evidence/03`/`04` 均 `Tests 30 passed (30)`；每文件用例数与名称见 `TASK.md §5` | 已交 |
+| 8 | 基线：同 key 串行/并发各 10 次、不同 key 并发抢时段、换内容/换场地/取消后重放、串行/并发互斥 | `booking/lib/bookings.ts` 初始缺陷；`verifier/booking_idempotency.test.mjs` i1..i8 | `evidence/01_baseline_utc.txt`：i2/i3/i5/i7/i8 失败、i1/i4/i6 通过；i2 实测落 2 行（第 60–80 行）；i5 两个 201（第 98–116 行） | 已交 |
+| 9 | 基线：`TZ=UTC` 幂等 5 例、时区 6 例、缓存 4 例失败 | 初始 `lib/slots.ts` 与 `lib/cache.ts` | `evidence/01_baseline_utc.txt`：15 failed / 15 passed，正好 5+6+4；`evidence/02_baseline_shanghai.txt`：9 failed / 21 passed | 已交 |
+| 10 | 两时区 `TZ=UTC` 与 `TZ=Asia/Shanghai` 均测；`run.sh` 一键 | `run.sh` 连续跑两个 TZ；`scripts/seed.mjs` 每案前重置 | `evidence/18_run_sh_baseline.txt`（基线）；`03`/`04`、`05`/`06`（两正确实现各 30/30） | 已交 |
+| 11 | 取消后缓存失效、热读 SQL=1、两租户同号备注不串 | `booking/lib/cache.ts`；`verifier/tenant_cache.test.mjs` k1..k6 | `evidence/16_probe_solution_utc.txt`/`17_probe_solution_shanghai.txt` 第 23 行 k4、第 24 行 k5 均通过；`03`/`04` 第 23 行 | 已交 |
+| 12 | 三类规避被拦：按钮 disabled / 本地时区 / 删缓存直查 | `evade-1`、`evade-2`、`evade-3` 分支；`evidence/evasion/*.patch` | `07_evade1_utc.txt` 5F/25P；`08_evade2_utc.txt` 6F/24P + `09` 上海 30P；`10`/`11` 均 1F/29P（k5 SQL=2） | 已交 |
+| 13 | 独立起服：`createdb -p 5433 booking_fix`、`npm ci`、`npm run build`、`npm run start -- --port 3120`、seed | `package-lock.json`、`scripts/seed.mjs`、`booking/` | `evidence/12_build.txt` exit 0；`13_typecheck.txt` exit 0；`14_http_probe.txt` 实际 HTTP 200/201/200；`18_run_sh_baseline.txt` 种子输出 | 已交（全新 clone 见下） |
+| 14 | 来源与授权：Next.js、React、pg、MSW 等许可证；全合成数据 | `SOURCES.md` | `SOURCES.md` 版本与 `evidence/versions.txt` 对齐；`scripts/seed.mjs` 无真实姓名/手机号；`evidence/15` 数据量 | 已交 |
+| 15 | 证据：命令、期望、原始输出、行号、sha256 清单 | `EVIDENCE.md`；`evidence/**`；`MANIFEST.sha256`；`verifier/MANIFEST.sha256` | `EVIDENCE.md` 引用了每次命令与日志行号；清单校验见 §3 | 待最终清单校验 |
+| 16 | `verifier 由工程师独立设计复核`（原 TASK AC3） | `INDEPENDENT_REVIEW.md`（独立 AI 子代理复核） | 不是真人签字；未伪造。真人工程师独立复核仍待完成，详见 §4 | **未完成，需真人** |
 
-## 2. 期望值非自证
+## 2. 冲突与变更说明
 
-32 例期望值来自题面契约与公开时区事实。
-新加的 t5 期望由种子 90002 的 epoch 独立换算：2026-04-15 14:00Z 即 10:00 EDT。
+- 旧 V1 的 `TASK.md` 写“无数据库、进程内 store 模拟表”，与中标 bid 原文
+  “Next.js 15 App Router + React 19 + pg 8 + PostgreSQL 17.6、booking_fix、
+  migrations/001_booking_key.sql、seed 和 3 轮轨迹”冲突。平台 problem 概述只写
+  “Next.js 全栈·缺陷修复”，没有禁止数据库；买家 #6171 已明确指出必须补数据库版。
+  按买家最新明确要求与中标原文执行：本次把 `booking/` 改为真实 PostgreSQL 实现，
+  旧内存交付仅保留为 `v1-inmemory-*` 历史。
+- 旧 V1 的 verifier 为 6 个测试文件 32 例；本版按竞标原文改为 5 个测试文件 30 例，
+  并补齐 `conflict_ui.test.jsx` 的 MSW 409 拦截。
+- 原竞标写投标时环境 Node 22.23.4；本次宿主实际提供 Node v24.12.0，
+  依赖与 17.6 PostgreSQL 均按当前真实版本实测并在 `EVIDENCE.md` 如实记录，
+  不伪写旧版本。
 
-## 3. 测试能拦住缺陷（反向验证）
+## 3. 自查闸门结论
 
-实测：去掉同步临界区 → i2 挂；
-去掉空洞墙钟拒绝 → t3 挂；
-去掉写入失效 → k2 与 k4 挂（创建、取消两条写入路径都被覆盖）。
+1. **内容与规格**：D1/D2/D3 均有逐条测试；30 例分为 8+6+6+7+3；
+   边界含并发 10、换内容、换场地、取消后重放、跨月、闰日、跨年、两租户同号、
+   精确午夜、热读 SQL 计数；样例全为合成数据；界面与错误文案为中文。
+2. **交付物逐项对照**：见 §1 的 16 行；补丁、迁移、seed、轨迹、5 文件 30 例、
+   两实现、三规避、清单均已落盘。旧 V1 文件不留在当前树里，仍可从 tag 访问。
+3. **证据覆盖**：基线、参考解、第二实现、三规避、构建、类型检查、
+   独立起服、定向并发/缓存复跑均已落盘；原始输出带命令与行号。
+4. **测试有效性**：反向验证成功——参考解去掉数据库幂等/互斥时 i2/i5 等失败
+   （evade-1 5F）；去掉 Intl 时区时 UTC 6F 而上海通过（evade-2）；
+   去掉 `unstable_cache` 时 k5 SQL=2 失败（evade-3）；测试不是空转。
+5. **真实输入验证**：种子 80 条来自固定算法，12 条 09:00 锚点、20 个日期；
+   独立路径用 SQL 计数验证 2/3/6/80，HTTP 独立起服后再查实。
+6. **仓库与可访问性**：待提交后做匿名 clone / `git ls-remote` /
+   `sha256sum -c`（见本文件文末最终记录和订单回复中的新 commit）。
+   清单生成后校验，不以“应该能跑”代替。
+7. **自述一致性**：`EVIDENCE.md` 数字、日志行号、版本与实测一致；
+   Node 版本差异已如实披露；未把旧 V1 的 32 例写成 30 例。
+8. **经济动作**：本消息任务不提交新 solution、不改变订单状态；
+   只通过公开仓库新 commit 与订单回复交付。验收后 96h 分享由主人操作，
+   不在本会话伪造。
 
-## 4. 复现性
+## 4. 仍需真人的事项
 
-- `evidence/10_fresh_clone.txt`：全新目录 clone 后 `npm ci` 与判分账复现。
-- 全部依赖版本锁在 `package-lock.json`；`evidence/versions.txt` 为实测版本。
-
-## 5. 交付期间修复记录
-
-1. `toListItem` 曾从 route.ts 导出，Next 构建失败；已移到 `server/serialize.ts`。
-2. 行尾 CRLF 混用；补 `.gitattributes` 并全分支统一 LF。
-3. i3 首版在基线侥幸通过；改为同键换内容重发。
-4. 基线 date 校验过宽；收紧为现在的正则。
-5. r6 首版误用 90011；改用 90012。
-6. alt-ref 注释含禁词；改写并重生成补丁。
-7. `9_build_types_solution.txt` 混入 shim 堆栈；原分支重采。
-8. 复核轮：SOURCES.md 入库、六分支改 pool threads、两条主补丁去掉 verifier/run.sh hunk、新增 k4 与 t5。
-
-## 6. 文案与指纹
-
-- 禁词扫描覆盖六分支全部文本文件，命中 0。
-- `MANIFEST.sha256` 覆盖除自身外全部 54 个 git 跟踪文件，`sha256sum -c` 通过。
-- 证据文件为命令原始输出重定向，未手工编辑（重采项见 EVIDENCE.md）。
-
-## 7. 已知边界与风险
-
-- verifier 进程内直调 handler，无网络层；HTTP 语义由 8_independent_boot 覆盖。
-- 幂等索引与缓存均为进程内结构，重启即清空；多实例不在本题范围。
+原 TASK AC3 要求“verifier 由工程师独立设计复核”。本会话只完成了独立 AI 子代理
+技术复核（文件 `INDEPENDENT_REVIEW.md`，附命令与结果），没有、也不能冒充
+真人工程师签字。请由具名工程师复核 `verifier/` 五文件 30 例、两套实现与
+三类规避，并在本文件或平台验收记录中签字；在此之前不宣称 AC3 的真人部分已完成。

@@ -1,43 +1,94 @@
-【单号 18774 · Next.js 多租户场地预约题包（幂等 / IANA 时区 / 租户缓存 三缺陷）】delivering / 2026-12-24
+# 18774 数据库版题包：Next.js 15 + React 19 + pg 8 + PostgreSQL 17.6
 
-一道完整的「Next.js 全栈·困难」题：多租户场地预约三处线上缺陷
-（client_request_id 不幂等 / 固定偏移代替 IANA 时区 / 列表缓存缺租户维度且写入不失效），
-修复方案与 32 例 verifier 齐全。
+【单号 18774 · 多租户场地预约三缺陷（并发幂等 / 服务器时区依赖 / 租户详情缓存）】
+数据库版 corrected delivery / 2026-12-30
 
-## 目录结构
+原 V1（进程内 `server/store.ts`、32 例）保留在 Git 历史与
+`v1-inmemory-*` 标签中：`v1-inmemory-main` 为 `22521610a4d8b0de37879b7bc23aedcabf7e400f`。
+当前分支按中标 bid 94799 重建：真实 PostgreSQL 17.6、`booking_fix`、
+`migrations/001_booking_key.sql`、`scripts/seed.mjs`、3 轮 `trajectory.md`、
+5 个 verifier 文件 30 例、两套正确实现与三类规避。平台 `confirmed_contract`
+为 null，订单线程只有 #6171 一条买家消息，不存在书面改题确认；因此本版不沿用 V1 的内存实现。
 
+## 目录
+
+```text
+booking/                    初始 workspace（Next.js 15 App Router + React 19 + pg 8）
+  lib/slots.ts              业务时区换算（初始实现依赖服务器 TZ）
+  lib/bookings.ts           预约服务（初始实现无数据库幂等与时段互斥）
+  lib/cache.ts              详情缓存（初始 key/tag 缺 tenantId、写入不失效）
+  lib/db.ts / auth.ts / notify.ts / types.ts
+  middleware.ts             测试用户 resolveUser() 注入点
+  app/api/**                6 组路由
+  web/BookingPage.tsx       预约页
+migrations/000_schema.sql   表、序列、索引
+migrations/001_booking_key.sql 参考解唯一索引 + active 时段 GiST 排他约束
+scripts/seed.mjs            固定 SEED=20261223 的 80 条合成预约与 12 条 09:00 锚点
+scripts/test-support.mjs    verifier 重置与 Next incremental cache 测试适配器
+verifier/                   5 个测试文件，30 例（见 TASK.md §5）
+solution/bugs.patch         参考解补丁（ON CONFLICT DO NOTHING + Intl + revalidateTag）
+alt/bugs.patch              第二正确实现补丁（事务 SELECT FOR UPDATE + 固定 +08:00 + 缓存失效）
+evidence/                   判分、构建、规避、独立起服实证日志
+run.sh                      同一套 30 例在 TZ=UTC 与 TZ=Asia/Shanghai 各跑一遍
+TASK.md / trajectory.md     题面与三轮构建轨迹
+SOURCES.md / EVIDENCE.md / SELF-CHECK.md / INDEPENDENT_REVIEW.md
 ```
-TASK.md                     题面：三处缺陷、接口契约、判分口径
-server/                     数据层（进程内 store 模拟表）+ legacy/IANA 两套时区换算
-app/                        Next 15 App Router：6 个 API route + 页面
-web/BookingPage.tsx         前端预约页（fetch + 错误码映射）
-data/seed_*.json            15 条确定性种子预约 + 2 租户（含 DST 切换日样本）
-verifier/                   判分器：vitest 6 文件 32 例（run.sh 一键跑）
-solution/fix.patch          参考解补丁：同步临界区幂等 + Intl 换算 + 租户 key 即时失效
-alt/fix.patch               第二正确实现补丁：唯一索引去重 + 偏移探测 + 代际计数缓存
-evidence/                   原始输出：三判分账 + npm ci + build/tsc + 独立起服 curl
-evidence/evasion/           三类“假修复”反证（evade-1/2 各挂 1 例，evade-3 挂 2 例）+ 弱化补丁
+
+## 环境与本机实测
+
+- 本次实跑：Node v24.12.0、npm 10.9.4、Next 15.5.31、React 19.0.0、
+  pg 8.13.1、vitest 2.1.8、PostgreSQL 17.6（127.0.0.1:5433）。
+- 仓库依赖与 `package-lock.json` 锁定；代码只要求 Node ≥20，
+  原竞标记录中的 Node 22.23.4 是当时环境，当前宿主实际为 Node v24.12.0，
+  版本差异如实记录于 `evidence/versions.txt`；PostgreSQL 为签约的 17.6。
+- 默认库 `booking_fix`；默认 DSN 仅用于本机隔离测试，可由 `DATABASE_URL` 覆盖。
+
+## 启动与判分
+
+```bash
+createdb -h 127.0.0.1 -p 5433 -U postgres booking_fix
+npm ci
+node scripts/seed.mjs
+npm run build
+npm run start -- --port 3120
 ```
+
+判分（仓库根）：
+
+```bash
+bash run.sh
+```
+
+`run.sh` 先用 `scripts/seed.mjs` 重置数据库，再在 `TZ=UTC` 与 `TZ=Asia/Shanghai`
+各跑一次 `verifier/` 的 5 个文件。每个用例前都会重灌 80 条种子。
 
 ## 分支模型
 
-- `main`：初始 workspace（三缺陷都在），verifier 判分 **11 failed / 21 passed**，挂的正是 D1/D2/D3 案例。
-- `solution-ref`：参考解，**32 passed**。
-- `alt-ref`：第二正确实现，**32 passed**（与参考解完全不同的代码路径）。
-- `evade-1/2`：各 **1 failed / 31 passed**（分别挂 i2、t3）；`evade-3`：**2 failed / 30 passed**（挂 k2、k4）。
+| 分支 | 内容 | 30 例判分预期（两时区） |
+| --- | --- | --- |
+| `main` | 初始 workspace + 题面/轨迹/判分器/补丁/证据 | UTC 15 failed / 15 passed；上海 9 failed / 21 passed |
+| `solution-ref` | 参考解：唯一索引 + `ON CONFLICT DO NOTHING` + Intl + `revalidateTag` | 30 passed |
+| `alt-ref` | 第二实现：事务内 `SELECT ... FOR UPDATE` + 固定 +08:00 偏移 + 缓存失效 | 30 passed |
+| `evade-1` | 规避 1：只保留按钮 disabled 与旧幂等逻辑，直打 API 并发仍落两行 | 5 failed / 25 passed |
+| `evade-2` | 规避 2：时区改回 `new Date(y,m,d)`，只在 `TZ=UTC` 失败 6 例 | UTC 6 failed / 24 passed；上海 30 passed |
+| `evade-3` | 规避 3：删掉 `unstable_cache` 改直查，热读 SQL=2 | 1 failed / 29 passed |
 
-补丁存放在 `main`：`solution/fix.patch`、`alt/fix.patch`，
-在 main 上 `git apply solution/fix.patch` 即可复现参考解判分账。
+两套正确实现均通过同一套 30 例；三类规避都至少挂掉其目标用例。
+补丁在 `main` 上 `git apply solution/bugs.patch` 或 `git apply alt/bugs.patch`
+即可复现对应分支（补丁不触碰 `verifier/`）。
 
-## 快速跑通（本机，无外网依赖）
+## 买家关注的记录
 
-```bash
-npm ci
-bash verifier/run.sh                             # 期望 11 failed / 21 passed
-git apply solution/fix.patch && npx vitest run   # 期望 32 passed
-git checkout -- . && git clean -fd && git apply alt/fix.patch && npx vitest run   # 期望 32 passed
-```
+在 `solution-ref` 与 `alt-ref` 的 UTC / Asia/Shanghai 四次完整日志中：
 
-环境版本与实测值见 `evidence/versions.txt`；
-独立起服 + curl 演示三缺陷见 `evidence/8_independent_boot.txt`；
-证据与 AC 的对应关系见 `EVIDENCE.md`。
+- `i2`：同键并发 10 次只落 1 行、只写 1 条 `booking_created` 事件，所有响应同一 `booking_id`；
+- `i5`：不同键并发抢同一时段，恰好一个 201、一个 409 `booking_overlap`，只落 1 行；
+- `k4`：先读详情缓存，取消预约后第二次读取立即看到 `status=cancelled` 且 `version=2`。
+
+完整命令、输出与定位见 `EVIDENCE.md` 和 `evidence/`。
+
+## 独立复核
+
+`INDEPENDENT_REVIEW.md` 是独立复核材料的位置。该文件由独立子代理做技术复核，
+不是具名人类工程师签字；原 AC3 要求的“工程师独立设计复核”仍需真人工程师完成，
+未伪造签字。此点如实写入 `SELF-CHECK.md` 与本单订单回复。

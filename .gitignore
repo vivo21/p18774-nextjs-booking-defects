@@ -1,3 +1,8 @@
 node_modules/
 .next/
+booking/.next/
+booking/next-env.d.ts
 *.log
+*.tsbuildinfo
+.env
+.env.*
