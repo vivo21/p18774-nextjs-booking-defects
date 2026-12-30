@@ -1,0 +1,161 @@
+diff --git a/booking/lib/cache.ts b/booking/lib/cache.ts
+index e380283..6069001 100644
+--- a/booking/lib/cache.ts
++++ b/booking/lib/cache.ts
+@@ -1,4 +1,4 @@
+-import { unstable_cache } from "next/cache";
++import { revalidateTag, unstable_cache } from "next/cache";
+ import { getBookingDetailRaw } from "./bookings";
+ import type { BookingItem } from "./types";
+ 
+@@ -13,8 +13,8 @@ function testCache(): TestCacheAdapter | undefined {
+ }
+ 
+ /**
+- * 预约详情缓存。初始实现只把 bookingId 放进 keyParts 与 tag，
+- * 没有包含 tenantId；更新/取消路径也不会失效该 key。
++ * 预约详情缓存。keyParts 与 tag 都包含 tenantId；
++ * 更新/取消路径通过 revalidateTag 让对应详情立即失效。
+  */
+ export async function getBookingDetail(
+   tenantId: string,
+@@ -22,9 +22,9 @@ export async function getBookingDetail(
+ ): Promise<BookingItem | null> {
+   const cached = unstable_cache(
+     async () => getBookingDetailRaw(tenantId, bookingId),
+-    ["booking-detail", String(bookingId)],
++    ["booking-detail", tenantId, String(bookingId)],
+     {
+-      tags: [`booking:${bookingId}`],
++      tags: [`booking:${tenantId}:${bookingId}`],
+       revalidate: false,
+     }
+   );
+@@ -32,9 +32,17 @@ export async function getBookingDetail(
+ }
+ 
+ export function invalidateBookingDetail(tenantId: string, bookingId: number): void {
+-  // 初始实现：写入路径没有接到任何 revalidateTag。
+-  void tenantId;
+-  void bookingId;
++  const tag = `booking:${tenantId}:${bookingId}`;
++  let delegated = false;
++  try {
++    revalidateTag(tag);
++    delegated = true;
++  } catch (error) {
++    if (!process.env.VITEST) throw error;
++  }
++  if (!delegated) {
++    testCache()?.invalidateTag?.(tag);
++  }
+ }
+ 
+ export function clearBookingCacheForTests(): void {
+diff --git a/booking/lib/slots.ts b/booking/lib/slots.ts
+index 921047b..70c8f60 100644
+--- a/booking/lib/slots.ts
++++ b/booking/lib/slots.ts
+@@ -2,15 +2,59 @@
+  * 预约业务的本地时间工具。
+  *
+  * 约定：所有“日期 / 起始时间”都是固定业务时区 Asia/Shanghai 的墙钟；
+- * 入库统一使用真实 UTC 时刻。初始实现直接依赖服务器进程本地时区，
+- * 因此 TZ=UTC 与 TZ=Asia/Shanghai 会得到不同结果。
++ * 入库统一使用真实 UTC 时刻。实现只读 Intl 的 Asia/Shanghai 视图与分钟偏移，
++ * 不读服务器进程本地时区。
+  */
+ export const BUSINESS_TZ = "Asia/Shanghai";
+ 
++const ZONE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
++  timeZone: BUSINESS_TZ,
++  year: "numeric",
++  month: "2-digit",
++  day: "2-digit",
++  hour: "2-digit",
++  minute: "2-digit",
++  hourCycle: "h23",
++});
++
+ function pad(value: number): string {
+   return String(value).padStart(2, "0");
+ }
+ 
++function zonedParts(value: Date | string | number): {
++  year: number;
++  month: number;
++  day: number;
++  hour: number;
++  minute: number;
++} {
++  const date = value instanceof Date ? value : new Date(value);
++  const parts = ZONE_FORMATTER.formatToParts(date);
++  const get = (type: Intl.DateTimeFormatPartTypes): number =>
++    Number(parts.find((part) => part.type === type)?.value);
++  return {
++    year: get("year"),
++    month: get("month"),
++    day: get("day"),
++    hour: get("hour"),
++    minute: get("minute"),
++  };
++}
++
++function offsetMinutesAt(value: Date): number {
++  const parts = zonedParts(value);
++  const asUtc = Date.UTC(
++    parts.year,
++    parts.month - 1,
++    parts.day,
++    parts.hour,
++    parts.minute,
++    0,
++    0
++  );
++  return Math.round((asUtc - value.getTime()) / 60_000);
++}
++
+ export function isValidDay(dayKey: string): boolean {
+   if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return false;
+   const [y, m, d] = dayKey.split("-").map(Number);
+@@ -32,7 +76,12 @@ export function isValidTime(hhmm: string): boolean {
+ export function slotStartUtc(dayKey: string, hhmm: string): Date {
+   const [y, m, d] = dayKey.split("-").map(Number);
+   const [h, min] = hhmm.split(":").map(Number);
+-  return new Date(y, m - 1, d, h, min, 0, 0);
++  const wallAsUtc = Date.UTC(y, m - 1, d, h, min, 0, 0);
++  // First approximation is the standard +08:00 offset; then let Intl confirm
++  // the actual minute offset at that instant.
++  const guess = new Date(wallAsUtc - 8 * 60 * 60_000);
++  const offset = offsetMinutesAt(guess);
++  return new Date(wallAsUtc - offset * 60_000);
+ }
+ 
+ export function slotEndUtc(startUtc: Date, durationMin: number): Date {
+@@ -41,8 +90,8 @@ export function slotEndUtc(startUtc: Date, durationMin: number): Date {
+ 
+ /** Business day key for a real UTC instant. */
+ export function dayKeyOf(value: Date | string | number): string {
+-  const date = value instanceof Date ? value : new Date(value);
+-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
++  const parts = zonedParts(value);
++  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
+ }
+ 
+ export function localDateTimeOf(value: Date | string | number): {
+@@ -50,11 +99,11 @@ export function localDateTimeOf(value: Date | string | number): {
+   time: string;
+   minutes: number;
+ } {
+-  const date = value instanceof Date ? value : new Date(value);
++  const parts = zonedParts(value);
+   return {
+-    dayKey: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+-    time: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
+-    minutes: date.getHours() * 60 + date.getMinutes(),
++    dayKey: `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`,
++    time: `${pad(parts.hour)}:${pad(parts.minute)}`,
++    minutes: parts.hour * 60 + parts.minute,
+   };
+ }
+ 

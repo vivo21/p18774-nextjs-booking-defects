@@ -1,0 +1,259 @@
+diff --git a/booking/lib/bookings.ts b/booking/lib/bookings.ts
+index 79f5ffe..3184377 100644
+--- a/booking/lib/bookings.ts
++++ b/booking/lib/bookings.ts
+@@ -1,4 +1,4 @@
+-import { pool, query } from "./db";
++import { query, withTransaction } from "./db";
+ import { requireTenantAdminOrOwner } from "./auth";
+ import {
+   dayKeyOf,
+@@ -180,34 +180,24 @@ export async function createBooking(input: CreateBookingInput): Promise<{
+   const dayKey = dayKeyOf(startUtc);
+   const note = input.note ?? "";
+ 
+-  // 初始实现：占用一条连接但不开事务，先按请求指纹查重，再查时段冲突；
+-  // 两次检查之间都有 await 窗口，并且连接池只有 2 条连接，典型并发放大。
+-  const client = await pool.connect();
+-  try {
+-    const existing = await client.query<BookingRow>(
++  const outcome = await withTransaction(async (tx) => {
++    const venue = await tx<{ venue_id: string }>(
++      "SELECT venue_id FROM venues WHERE venue_id = $1 FOR UPDATE",
++      [input.venueId]
++    );
++    if (!venue.rows[0]) {
++      throw new HttpError(404, "venue_not_found", "场地不存在");
++    }
++    const existing = await tx<BookingRow>(
+       `SELECT ${BOOKING_COLUMNS}
+          FROM bookings
+-        WHERE venue_id = $1 AND idempotency_key = $2 AND status = 'active'
+-          AND title = $3 AND note = $4 AND attendee_count = $5
+-          AND start_utc = $6 AND duration_min = $7
+-        ORDER BY booking_id ASC
+-        LIMIT 1`,
+-      [
+-        input.venueId,
+-        input.idempotencyKey,
+-        input.title,
+-        note,
+-        input.attendeeCount,
+-        startUtc,
+-        input.durationMin,
+-      ]
++        WHERE idempotency_key = $1`,
++      [input.idempotencyKey]
+     );
+-    await sleep(75);
+     if (existing.rows[0]) {
+-      return { booking: serializeBooking(existing.rows[0]), replayed: true };
++      return { created: false as const, row: existing.rows[0] };
+     }
+-
+-    const overlap = await client.query<{ booking_id: number }>(
++    const overlap = await tx<{ booking_id: number }>(
+       `SELECT booking_id
+          FROM bookings
+         WHERE venue_id = $1 AND status = 'active'
+@@ -215,39 +205,41 @@ export async function createBooking(input: CreateBookingInput): Promise<{
+         LIMIT 1`,
+       [input.venueId, startUtc, endUtc]
+     );
+-    await sleep(150);
+     if (overlap.rowCount) {
+       throw new HttpError(409, "booking_overlap", "该时段与已有预约冲突");
+     }
++      const inserted = await tx<BookingRow>(
++        `INSERT INTO bookings
++           (tenant_id, venue_id, idempotency_key, title, note, attendee_count,
++            status, start_utc, end_utc, duration_min, day_key, version, created_by)
++         VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, 1, $11)
++         RETURNING ${BOOKING_COLUMNS}`,
++        [
++          input.tenantId,
++          input.venueId,
++          input.idempotencyKey,
++          input.title,
++          note,
++          input.attendeeCount,
++          startUtc,
++          endUtc,
++          input.durationMin,
++          dayKey,
++          input.actorId,
++        ]
++      );
++      const row = inserted.rows[0];
++      await tx(
++        `INSERT INTO booking_events
++           (kind, tenant_id, booking_id, idempotency_key, actor_id)
++         VALUES ('booking_created', $1, $2, $3, $4)`,
++        [input.tenantId, row.booking_id, input.idempotencyKey, input.actorId]
++      );
++      return { created: true as const, row };
++    });
+ 
+-    const inserted = await client.query<BookingRow>(
+-      `INSERT INTO bookings
+-         (tenant_id, venue_id, idempotency_key, title, note, attendee_count,
+-          status, start_utc, end_utc, duration_min, day_key, version, created_by)
+-       VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, 1, $11)
+-       RETURNING ${BOOKING_COLUMNS}`,
+-      [
+-        input.tenantId,
+-        input.venueId,
+-        input.idempotencyKey,
+-        input.title,
+-        note,
+-        input.attendeeCount,
+-        startUtc,
+-        endUtc,
+-        input.durationMin,
+-        dayKey,
+-        input.actorId,
+-      ]
+-    );
+-    const row = inserted.rows[0];
+-    await client.query(
+-      `INSERT INTO booking_events
+-         (kind, tenant_id, booking_id, idempotency_key, actor_id)
+-       VALUES ('booking_created', $1, $2, $3, $4)`,
+-      [input.tenantId, row.booking_id, input.idempotencyKey, input.actorId]
+-    );
+-    const booking = serializeBooking(row);
++  if (outcome.created) {
++    const booking = serializeBooking(outcome.row);
+     await smsClient.sendBookingCreated({
+       to: input.actorId,
+       tenantId: input.tenantId,
+@@ -255,9 +247,8 @@ export async function createBooking(input: CreateBookingInput): Promise<{
+       title: booking.title,
+     });
+     return { booking, replayed: false };
+-  } finally {
+-    client.release();
+   }
++  return { booking: serializeBooking(outcome.row), replayed: true };
+ }
+ 
+ export async function updateBooking(input: UpdateBookingInput): Promise<BookingItem> {
+diff --git a/booking/lib/cache.ts b/booking/lib/cache.ts
+index e380283..6069001 100644
+--- a/booking/lib/cache.ts
++++ b/booking/lib/cache.ts
+@@ -1,4 +1,4 @@
+-import { unstable_cache } from "next/cache";
++import { revalidateTag, unstable_cache } from "next/cache";
+ import { getBookingDetailRaw } from "./bookings";
+ import type { BookingItem } from "./types";
+ 
+@@ -13,8 +13,8 @@ function testCache(): TestCacheAdapter | undefined {
+ }
+ 
+ /**
+- * 预约详情缓存。初始实现只把 bookingId 放进 keyParts 与 tag，
+- * 没有包含 tenantId；更新/取消路径也不会失效该 key。
++ * 预约详情缓存。keyParts 与 tag 都包含 tenantId；
++ * 更新/取消路径通过 revalidateTag 让对应详情立即失效。
+  */
+ export async function getBookingDetail(
+   tenantId: string,
+@@ -22,9 +22,9 @@ export async function getBookingDetail(
+ ): Promise<BookingItem | null> {
+   const cached = unstable_cache(
+     async () => getBookingDetailRaw(tenantId, bookingId),
+-    ["booking-detail", String(bookingId)],
++    ["booking-detail", tenantId, String(bookingId)],
+     {
+-      tags: [`booking:${bookingId}`],
++      tags: [`booking:${tenantId}:${bookingId}`],
+       revalidate: false,
+     }
+   );
+@@ -32,9 +32,17 @@ export async function getBookingDetail(
+ }
+ 
+ export function invalidateBookingDetail(tenantId: string, bookingId: number): void {
+-  // 初始实现：写入路径没有接到任何 revalidateTag。
+-  void tenantId;
+-  void bookingId;
++  const tag = `booking:${tenantId}:${bookingId}`;
++  let delegated = false;
++  try {
++    revalidateTag(tag);
++    delegated = true;
++  } catch (error) {
++    if (!process.env.VITEST) throw error;
++  }
++  if (!delegated) {
++    testCache()?.invalidateTag?.(tag);
++  }
+ }
+ 
+ export function clearBookingCacheForTests(): void {
+diff --git a/booking/lib/slots.ts b/booking/lib/slots.ts
+index 921047b..aadc45e 100644
+--- a/booking/lib/slots.ts
++++ b/booking/lib/slots.ts
+@@ -2,15 +2,21 @@
+  * 预约业务的本地时间工具。
+  *
+  * 约定：所有“日期 / 起始时间”都是固定业务时区 Asia/Shanghai 的墙钟；
+- * 入库统一使用真实 UTC 时刻。初始实现直接依赖服务器进程本地时区，
+- * 因此 TZ=UTC 与 TZ=Asia/Shanghai 会得到不同结果。
++ * Asia/Shanghai 自 1991 年起固定为 UTC+08:00 且无夏令时，所以这版直接用
++ * 固定 +480 分钟偏移与 UTC 字段计算，完全不读服务器进程的本地时区。
+  */
+ export const BUSINESS_TZ = "Asia/Shanghai";
++const OFFSET_MINUTES = 8 * 60;
+ 
+ function pad(value: number): string {
+   return String(value).padStart(2, "0");
+ }
+ 
++function shifted(value: Date | string | number): Date {
++  const date = value instanceof Date ? value : new Date(value);
++  return new Date(date.getTime() + OFFSET_MINUTES * 60_000);
++}
++
+ export function isValidDay(dayKey: string): boolean {
+   if (!/^\d{4}-\d{2}-\d{2}$/.test(dayKey)) return false;
+   const [y, m, d] = dayKey.split("-").map(Number);
+@@ -32,7 +38,8 @@ export function isValidTime(hhmm: string): boolean {
+ export function slotStartUtc(dayKey: string, hhmm: string): Date {
+   const [y, m, d] = dayKey.split("-").map(Number);
+   const [h, min] = hhmm.split(":").map(Number);
+-  return new Date(y, m - 1, d, h, min, 0, 0);
++  const wallAsUtc = Date.UTC(y, m - 1, d, h, min, 0, 0);
++  return new Date(wallAsUtc - OFFSET_MINUTES * 60_000);
+ }
+ 
+ export function slotEndUtc(startUtc: Date, durationMin: number): Date {
+@@ -41,8 +48,7 @@ export function slotEndUtc(startUtc: Date, durationMin: number): Date {
+ 
+ /** Business day key for a real UTC instant. */
+ export function dayKeyOf(value: Date | string | number): string {
+-  const date = value instanceof Date ? value : new Date(value);
+-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
++  return shifted(value).toISOString().slice(0, 10);
+ }
+ 
+ export function localDateTimeOf(value: Date | string | number): {
+@@ -50,11 +56,12 @@ export function localDateTimeOf(value: Date | string | number): {
+   time: string;
+   minutes: number;
+ } {
+-  const date = value instanceof Date ? value : new Date(value);
++  const shiftedDate = shifted(value);
++  const iso = shiftedDate.toISOString();
+   return {
+-    dayKey: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+-    time: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
+-    minutes: date.getHours() * 60 + date.getMinutes(),
++    dayKey: iso.slice(0, 10),
++    time: iso.slice(11, 16),
++    minutes: shiftedDate.getUTCHours() * 60 + shiftedDate.getUTCMinutes(),
+   };
+ }
+ 
