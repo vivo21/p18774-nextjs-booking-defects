@@ -27,6 +27,7 @@
 | 17 | 买家 #6434：Linux ARM64 干净目录补齐跨平台锁文件、保留现有版本、更新相关分支清单，并给出无缓存安装与双时区结果 | `package-lock.json`（264→337 packages，新增 73 个 optional，版本变更 0）；`evidence/23`–`31`；六分支 `MANIFEST.sha256` | npm 11.21.3 在旧锁上复现 73 个 Missing（exit 1）；干净生成新锁且两次生成哈希一致；空缓存 npm 11.21.3 与 npm 10.9.4 均可安装；Windows 本机 solution-ref/alt-ref 双时区各 30/30；evade-2 仅 UTC 识别 6 例失败、上海 30/30；GitHub Actions `ubuntu-24.04-arm` aarch64 实际运行 npm 11.21.3 的 solution-ref/alt-ref 与 npm 10.9.4 的 alt-ref 均双时区 30/30（run 52724056776，`evidence/31`） | 已交（ARM64 目标安装解析与实际 ARM64 CI 执行均通过） |
 | 18 | 买家 #6434：补 AC3 独立工程师复核记录（角色、日期、受审提交、覆盖、发现、结论）；未完成则如实说明 | `INDEPENDENT_REVIEW.md` §8 | 已补六项字段并明确“未完成，无真人签字”；§1–§7 仍是 AI 技术复核历史，未冒充人工 | **未完成，需独立真人工程师** |
 | 19 | 买家 #6506：修复 `createBooking()` 只处理 23P01 导致的并发死锁 500；保留同键幂等、跨场地并行，验证只落一单一事件；回传修复提交、双时区连续复跑和三组反例结果 | `booking/lib/bookings.ts`（solution-ref/evade-2/evade-3）；`main` 的 `solution/bugs.patch`；`evidence/32`–`40`；六分支根 `MANIFEST.sha256` | 放大窗口复现 201+500/deadlock（UTC 4F/20P，`evidence/32`）；修复后 solution-ref 三连跑两时区各 30/30（`evidence/38`）、alt-ref 三连跑两时区各 30/30（`evidence/40`）、i5×24 未放大 UTC/上海各 3 次 24/24（`evidence/35`/`36`）、放大后两时区各 2 次 24/24（`evidence/37`）、探针 10/10 单行单事件+跨场地并行（`evidence/39`）、三反例 5F/6F(UTC)/1F（`evidence/40`） | 已修复、已推送、已复验 |
+| 20 | 买家 #6658：重生成两份反例补丁（`evade-2`、`evade-3`）到当前 `main` 基线，应用后业务文件逐字节一致、判分器不变，更新清单并回传提交与双时区结果 | `evidence/evasion/evade-2-local-tz.patch`、`evade-3-no-cache.patch`（现版，当前 `main` → 分支）；旧版归档 `evidence/evasion/historical/*.pre-6506.patch`；`evidence/41_evasion_patch_resync.txt`；六分支根 `MANIFEST.sha256` | 旧补丁复现仅 `booking/lib/bookings.ts` 不一致（`5696af5d9f5b` vs `b4ad862071fe`）；重生成后 25/25 业务文件与分支逐字节一致、`verifier/` 6/6 不变（`evidence/41` 第 1–3 节）；双时区实跑 evade-2 UTC 6F/24P、上海 30P，evade-3 两时区 1F/29P（k5），evade-1 两时区 5F/25P（`evidence/41` 第 4 节） | 已修复、已推送、已复验 |
 
 ## 2. 冲突与变更说明
 
@@ -101,3 +102,29 @@ AI 技术复核发现的问题只属于 AI 报告，不能记作独立工程师�
    1F/29P（k5）；修复后 i5 不再出现随机 500。
 5. **一致性**：`verifier/` 5 文件 30 例与 `verifier/MANIFEST.sha256` 未改；typecheck 三修复分支
    exit 0；六分支根 `MANIFEST.sha256` 重新生成并在干净克隆逐条校验。
+
+## 6. 买家 #6658 反例补丁同步自查（2026-12-30）
+
+1. **反馈核实**：按买家方法把 `evidence/evasion/evade-2-local-tz.patch`、
+   `evade-3-no-cache.patch` 应用到当前 `main`（`a7d4d024a4d8`）的全新副本并与对应分支对比：
+   `booking/`、`scripts/`、`migrations/` 25 个业务文件中 24 个逐字节一致，仅
+   `booking/lib/bookings.ts` 不一致（旧补丁 SHA-256 前缀 `5696af5d9f5b`，分支
+   `b4ad862071fe`），确实缺 #6506 的按场地事务锁。买家指出的问题属实。
+2. **修改**：从当前 `main` 到对应分支只取业务路径重生成两份补丁：
+   `git diff origin/main origin/evade-2 -- booking scripts migrations` 与
+   `git diff origin/main origin/evade-3 -- booking scripts migrations`。
+   旧补丁不删除，归档到 `evidence/evasion/historical/` 并在 `EVIDENCE.md` §7、§12 标明
+   “对应 #6506 修复前旧版、只作历史证据”；`evidence/evasion/` 根下为现版补丁。
+   `evade-1-button-only.patch` 重生成后与原文件逐字节一致，未改。业务代码未改。
+3. **验证**：两份现版补丁分别应用到全新 `main` 副本，`git apply --check`、`git apply` 均
+   exit 0；应用后 25/25 业务文件与 `evade-2`/`evade-3` 分支逐字节一致；`verifier/` 6/6
+   文件与 `main`、分支均不变；`solution/bugs.patch`、`alt/bugs.patch` 未改。
+   命令、SHA-256 与原始对比输出见 `evidence/41_evasion_patch_resync.txt` 第 1–3 节。
+4. **双时区**（Node v24.12.0、npm 11.21.3、PostgreSQL 17.6，隔离测试库，`bash run.sh`）：
+   `evade-2` UTC 6 failed / 24 passed（t1..t6）、Asia/Shanghai 30 passed；
+   `evade-3` 两时区均 1 failed / 29 passed（k5）；`evade-1` 两时区均 5 failed / 25 passed
+   （i2、i3、i5、i7、i8）。三组反例仍被原双时区入口识别，原始摘要见 `evidence/41` 第 4 节。
+5. **清单**：新增 `evidence/41` 与两份旧版归档，六个分支根 `MANIFEST.sha256` 由 90 条更新为
+   93 条，提交后干净克隆逐条 `sha256sum -c` 核对；`verifier/MANIFEST.sha256` 5 条不变。
+6. **边界**：AC3 独立真人工程师复核仍待确认，本轮不重复提交 AI 自查，不改平台 V1 状态；
+   只通过公开仓库新 commit 与本任务回复交付。
