@@ -1,0 +1,205 @@
+COMMAND: git clone --no-hardlinks --branch evade-2 --single-branch <public-repo>
+COMMAND: node npm-cli.js ci --ignore-scripts --no-audit --no-fund --cache <empty>
+v24.12.0
+11.21.3
+
+added 256 packages in 40s
+npm_ci_exit=0
+
+COMMAND: bash run.sh
+NOTE: run.sh executes TZ=UTC and TZ=Asia/Shanghai in one invocation.
+== seed: booking_fix ==
+{"seed":20261223,"tenants":2,"venues":3,"users":6,"bookings":80,"days":20,"start_0900_rows":12,"applyBookingKey":true}
+
+== verifier TZ=UTC ==
+The CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.
+
+ RUN  v2.1.8 D:/ClawHunt/.workbuddy/clawhunt-workbench/tasks/p18774-message-6434/final-clean-evade-2
+
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i1 同 key 串行重放 10 次：首次 201，其余 200 replayed=true，同一 booking_id，只落 1 行
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i2 同 key 并发 10 次：只落 1 行、只写 1 条创建事件，所有响应同一 booking_id
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i3 同 key 换内容重发仍按重放处理：返回首次预约，不新建也不报冲突
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i4 不同 idempotency_key 各自创建（不得误伤）
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i6 不同 key 串行抢同一时段：第 2 个 409 booking_overlap
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i7 取消后同 key 重试仍返回原预约（原 id、status=cancelled、replayed=true）且不新增行
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i8 同 key 并发与串行换场地都只返回首次预约（key 是全局幂等键，不按场地分裂）
+ ✓ verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k1 两租户同号详情互不串：先读 t_acme 再读 t_globex，各自拿到本租户备注 370ms
+ ✓ verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k2 反序读取同样互不串：先读 t_globex 再读 t_acme
+ ✓ verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k3 修改标题/备注后详情缓存立即失效，再读返回新值
+ ✓ verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k4 取消预约后详情缓存立即失效，再读 status=cancelled 且 version 递增
+ ✓ verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k5 热读两次只打 1 条 SQL：同一租户同一预约连续读两次，第二次命中缓存
+ ✓ verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k6 不同 booking_id 的缓存互不串：连续读 90006 与 90007 各自返回本号数据
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r1 按备注搜索：t_acme 搜索 internal note 90012 只命中 90012
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r2 搜索无结果返回空列表与 total=0
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r3 分页：page=2&page_size=5 返回 5 条、total=40，且与第 1 页不重叠
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r4 非法分页参数 page_size=100 返回 422 invalid_pagination
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r5 缺少 X-Tenant-Id 时 403 tenant_forbidden
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r6 普通 member 不能取消管理员创建的预约：403 forbidden
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r7 未登记用户访问返回 401 unauthenticated
+ × verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t1 跨月首日 2026-03-01 09:00（Asia/Shanghai）等于 2026-03-01T01:00:00.000Z
+   → expected '2026-03-01T09:00:00.000Z' to be '2026-03-01T01:00:00.000Z' // Object.is equality
+ × verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t2 闰日 2028-02-29 10:30（Asia/Shanghai）等于 2028-02-29T02:30:00.000Z
+   → expected '2028-02-29T10:30:00.000Z' to be '2028-02-29T02:30:00.000Z' // Object.is equality
+ × verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t3 dayKeyOf 跨月：2026-02-28T16:30:00.500Z 在业务时区是 2026-03-01
+   → expected '2026-02-28' to be '2026-03-01' // Object.is equality
+ × verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t4 dayKeyOf 精确午夜：2026-02-28T16:00:00.000Z 在业务时区是 2026-03-01
+   → expected '2026-02-28' to be '2026-03-01' // Object.is equality
+ × verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t5 2026-04-15 09:00（Asia/Shanghai）与 dayKeyOf 往返一致
+   → expected '2026-04-15T09:00:00.000Z' to be '2026-04-15T01:00:00.000Z' // Object.is equality
+ × verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t6 跨年边界：2027-12-31 23:30（Asia/Shanghai）落在 2027-12-31T15:30:00.000Z 且 dayKey 不漂移
+   → expected '2027-12-31T23:30:00.000Z' to be '2027-12-31T15:30:00.000Z' // Object.is equality
+ ✓ verifier/conflict_ui.test.jsx > 前端冲突提示（MSW 拦截 409） > w1 409 booking_overlap 显示中文冲突提示
+ ✓ verifier/conflict_ui.test.jsx > 前端冲突提示（MSW 拦截 409） > w2 409 后重新拉取列表（GET 至少 2 次）
+ ✓ verifier/conflict_ui.test.jsx > 前端冲突提示（MSW 拦截 409） > w3 提交请求在途时按钮禁用，409 返回后恢复可用
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t1 跨月首日 2026-03-01 09:00（Asia/Shanghai）等于 2026-03-01T01:00:00.000Z
+AssertionError: expected '2026-03-01T09:00:00.000Z' to be '2026-03-01T01:00:00.000Z' // Object.is equality
+
+Expected: "2026-03-01T01:00:00.000Z"
+Received: "2026-03-01T09:00:00.000Z"
+
+ ❯ verifier/timezone_slots.test.mjs:6:63
+      4| describe("缺陷 D2：业务时区换算不得依赖服务器 TZ", () => {
+      5|   it("t1 跨月首日 2026-03-01 09:00（Asia/Shanghai）等于 2026-03-01T01:…
+      6|     expect(slotStartUtc("2026-03-01", "09:00").toISOString()).toBe(
+       |                                                               ^
+      7|       "2026-03-01T01:00:00.000Z"
+      8|     );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t2 闰日 2028-02-29 10:30（Asia/Shanghai）等于 2028-02-29T02:30:00.000Z
+AssertionError: expected '2028-02-29T10:30:00.000Z' to be '2028-02-29T02:30:00.000Z' // Object.is equality
+
+Expected: "2028-02-29T02:30:00.000Z"
+Received: "2028-02-29T10:30:00.000Z"
+
+ ❯ verifier/timezone_slots.test.mjs:12:63
+     10| 
+     11|   it("t2 闰日 2028-02-29 10:30（Asia/Shanghai）等于 2028-02-29T02:30:0…
+     12|     expect(slotStartUtc("2028-02-29", "10:30").toISOString()).toBe(
+       |                                                               ^
+     13|       "2028-02-29T02:30:00.000Z"
+     14|     );
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t3 dayKeyOf 跨月：2026-02-28T16:30:00.500Z 在业务时区是 2026-03-01
+AssertionError: expected '2026-02-28' to be '2026-03-01' // Object.is equality
+
+Expected: "2026-03-01"
+Received: "2026-02-28"
+
+ ❯ verifier/timezone_slots.test.mjs:18:60
+     16| 
+     17|   it("t3 dayKeyOf 跨月：2026-02-28T16:30:00.500Z 在业务时区是 2026-03-…
+     18|     expect(dayKeyOf(new Date("2026-02-28T16:30:00.500Z"))).toBe("2026-…
+       |                                                            ^
+     19|   });
+     20| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t4 dayKeyOf 精确午夜：2026-02-28T16:00:00.000Z 在业务时区是 2026-03-01
+AssertionError: expected '2026-02-28' to be '2026-03-01' // Object.is equality
+
+Expected: "2026-03-01"
+Received: "2026-02-28"
+
+ ❯ verifier/timezone_slots.test.mjs:22:60
+     20| 
+     21|   it("t4 dayKeyOf 精确午夜：2026-02-28T16:00:00.000Z 在业务时区是 2026…
+     22|     expect(dayKeyOf(new Date("2026-02-28T16:00:00.000Z"))).toBe("2026-…
+       |                                                            ^
+     23|   });
+     24| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t5 2026-04-15 09:00（Asia/Shanghai）与 dayKeyOf 往返一致
+AssertionError: expected '2026-04-15T09:00:00.000Z' to be '2026-04-15T01:00:00.000Z' // Object.is equality
+
+Expected: "2026-04-15T01:00:00.000Z"
+Received: "2026-04-15T09:00:00.000Z"
+
+ ❯ verifier/timezone_slots.test.mjs:27:33
+     25|   it("t5 2026-04-15 09:00（Asia/Shanghai）与 dayKeyOf 往返一致", () =>…
+     26|     const start = slotStartUtc("2026-04-15", "09:00");
+     27|     expect(start.toISOString()).toBe("2026-04-15T01:00:00.000Z");
+       |                                 ^
+     28|     expect(dayKeyOf(start)).toBe("2026-04-15");
+     29|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t6 跨年边界：2027-12-31 23:30（Asia/Shanghai）落在 2027-12-31T15:30:00.000Z 且 dayKey 不漂移
+AssertionError: expected '2027-12-31T23:30:00.000Z' to be '2027-12-31T15:30:00.000Z' // Object.is equality
+
+Expected: "2027-12-31T15:30:00.000Z"
+Received: "2027-12-31T23:30:00.000Z"
+
+ ❯ verifier/timezone_slots.test.mjs:33:33
+     31|   it("t6 跨年边界：2027-12-31 23:30（Asia/Shanghai）落在 2027-12-31T15…
+     32|     const start = slotStartUtc("2027-12-31", "23:30");
+     33|     expect(start.toISOString()).toBe("2027-12-31T15:30:00.000Z");
+       |                                 ^
+     34|     expect(dayKeyOf(start)).toBe("2027-12-31");
+     35|     expect(dayKeyOf(new Date("2027-12-31T16:00:00.000Z"))).toBe("2028-…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+ Test Files  1 failed | 4 passed (5)
+      Tests  6 failed | 24 passed (30)
+   Start at  09:37:00
+   Duration  5.70s (transform 244ms, setup 18ms, collect 540ms, tests 4.18s, environment 519ms, prepare 175ms)
+
+
+== verifier TZ=Asia/Shanghai ==
+The CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.
+
+ RUN  v2.1.8 D:/ClawHunt/.workbuddy/clawhunt-workbench/tasks/p18774-message-6434/final-clean-evade-2
+
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i1 同 key 串行重放 10 次：首次 201，其余 200 replayed=true，同一 booking_id，只落 1 行 301ms
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i2 同 key 并发 10 次：只落 1 行、只写 1 条创建事件，所有响应同一 booking_id
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i3 同 key 换内容重发仍按重放处理：返回首次预约，不新建也不报冲突
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i4 不同 idempotency_key 各自创建（不得误伤）
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i5 不同 key 并发抢同一时段：只有 1 个 201，另 1 个 409 booking_overlap，只落 1 行
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i6 不同 key 串行抢同一时段：第 2 个 409 booking_overlap
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i7 取消后同 key 重试仍返回原预约（原 id、status=cancelled、replayed=true）且不新增行
+ ✓ verifier/booking_idempotency.test.mjs > 缺陷 D1：同键幂等与同时段互斥 > i8 同 key 并发与串行换场地都只返回首次预约（key 是全局幂等键，不按场地分裂）
+ ✓ verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k1 两租户同号详情互不串：先读 t_acme 再读 t_globex，各自拿到本租户备注
+ ✓ verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k2 反序读取同样互不串：先读 t_globex 再读 t_acme
+ ✓ verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k3 修改标题/备注后详情缓存立即失效，再读返回新值
+ ✓ verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k4 取消预约后详情缓存立即失效，再读 status=cancelled 且 version 递增
+ ✓ verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k5 热读两次只打 1 条 SQL：同一租户同一预约连续读两次，第二次命中缓存
+ ✓ verifier/tenant_cache.test.mjs > 缺陷 D3：详情缓存按租户隔离、更新/取消即时失效、热读只打 1 条 SQL > k6 不同 booking_id 的缓存互不串：连续读 90006 与 90007 各自返回本号数据
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r1 按备注搜索：t_acme 搜索 internal note 90012 只命中 90012 475ms
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r2 搜索无结果返回空列表与 total=0
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r3 分页：page=2&page_size=5 返回 5 条、total=40，且与第 1 页不重叠
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r4 非法分页参数 page_size=100 返回 422 invalid_pagination
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r5 缺少 X-Tenant-Id 时 403 tenant_forbidden
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r6 普通 member 不能取消管理员创建的预约：403 forbidden
+ ✓ verifier/regression_existing.test.mjs > 既有功能回归：搜索、分页、权限 > r7 未登记用户访问返回 401 unauthenticated
+ ✓ verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t1 跨月首日 2026-03-01 09:00（Asia/Shanghai）等于 2026-03-01T01:00:00.000Z
+ ✓ verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t2 闰日 2028-02-29 10:30（Asia/Shanghai）等于 2028-02-29T02:30:00.000Z
+ ✓ verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t3 dayKeyOf 跨月：2026-02-28T16:30:00.500Z 在业务时区是 2026-03-01
+ ✓ verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t4 dayKeyOf 精确午夜：2026-02-28T16:00:00.000Z 在业务时区是 2026-03-01
+ ✓ verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t5 2026-04-15 09:00（Asia/Shanghai）与 dayKeyOf 往返一致
+ ✓ verifier/timezone_slots.test.mjs > 缺陷 D2：业务时区换算不得依赖服务器 TZ > t6 跨年边界：2027-12-31 23:30（Asia/Shanghai）落在 2027-12-31T15:30:00.000Z 且 dayKey 不漂移
+ ✓ verifier/conflict_ui.test.jsx > 前端冲突提示（MSW 拦截 409） > w1 409 booking_overlap 显示中文冲突提示
+ ✓ verifier/conflict_ui.test.jsx > 前端冲突提示（MSW 拦截 409） > w2 409 后重新拉取列表（GET 至少 2 次）
+ ✓ verifier/conflict_ui.test.jsx > 前端冲突提示（MSW 拦截 409） > w3 提交请求在途时按钮禁用，409 返回后恢复可用
+
+ Test Files  5 passed (5)
+      Tests  30 passed (30)
+   Start at  17:37:06
+   Duration  5.75s (transform 121ms, setup 10ms, collect 441ms, tests 4.26s, environment 613ms, prepare 165ms)
+
+
+== summary ==
+TZ=UTC exit=1
+TZ=Asia/Shanghai exit=0
+run_sh_exit=1
